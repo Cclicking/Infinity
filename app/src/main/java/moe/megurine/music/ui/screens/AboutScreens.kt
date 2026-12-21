@@ -35,11 +35,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.megurine.music.R
+import moe.megurine.music.ui.components.InfinityLogo
 import moe.megurine.music.ui.effects.glass.AuroraBackground
 import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.miuix.rememberSquircleShape
@@ -57,10 +59,7 @@ import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Recording
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import moe.megurine.music.ui.theme.AppColors
 
@@ -131,26 +130,20 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                     .padding(top = 92.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
+                InfinityLogo(
+                    color = scheme.onBackground,
                     modifier = Modifier
-                        .size(88.dp)
+                        .size(80.dp)
                         .graphicsLayer {
                             val iconProgress = ((scrollProgress - 0.35f) / 0.15f).coerceIn(0f, 1f)
-                            clip = true
-                            shape = RoundedCornerShape(24.dp)
                             alpha = 1f - iconProgress
                             scaleX = 1f - iconProgress * 0.05f
                             scaleY = 1f - iconProgress * 0.05f
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AboutLogoIcon(
-                        modifier = Modifier.size(82.dp),
-                        backdrop = auroraBackdrop,
-                    )
-                }
+                        }
+                        .aboutLogoTint(auroraBackdrop),
+                )
                 AboutLogoTitle(
-                    text = "寻音",
+                    text = stringResource(R.string.app_name),
                     backdrop = auroraBackdrop,
                     modifier = Modifier
                         .padding(top = 12.dp, bottom = 5.dp)
@@ -192,7 +185,7 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                         ArrowPreference(
                             title = "项目主页",
                             onClick = {
-                                openUrl(context, "https://github.com/misaka10902/Megurine")
+                                openUrl(context, "https://github.com/Cclicking/Infinity")
                             },
                         )
                     }
@@ -230,6 +223,16 @@ fun AboutAppScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.padding(horizontal = horizontalPadding)) {
                     AboutSection(title = "致谢", backdrop = auroraBackdrop) {
+                        ArrowPreference(
+                            title = "Megurine",
+                            summary = "Infinity 的上游项目",
+                            onClick = { openUrl(context, "https://github.com/misaka10902/Megurine") },
+                        )
+                        ArrowPreference(
+                            title = "Ncrust",
+                            summary = "网易云音乐扫码登录与接口加密实现参考",
+                            onClick = { openUrl(context, "https://github.com/GuitaristRin/Ncrust") },
+                        )
                         ArrowPreference(
                             title = "MusicFree",
                             summary = "音源服务提供",
@@ -331,31 +334,15 @@ private fun rememberLogoBlend(): List<BlendColorEntry> {
 }
 
 @Composable
-private fun AboutLogoIcon(
-    backdrop: LayerBackdrop,
-    modifier: Modifier = Modifier,
-) {
-    val advanced = LocalAdvancedMaterialEnabled.current
-    if (advanced) {
-        Image(
-            imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
-            contentDescription = null,
-            modifier = modifier.textureBlur(
-                backdrop = backdrop,
-                shape = RoundedCornerShape(24.dp),
-                blurRadius = 150f,
-                colors = BlurDefaults.blurColors(blendColors = rememberLogoBlend()),
-                contentBlendMode = BlendMode.DstIn,
-            ),
-        )
-    } else {
-        Image(
-            imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(MiuixTheme.colorScheme.onBackground),
-            modifier = modifier,
-        )
-    }
+private fun Modifier.aboutLogoTint(backdrop: LayerBackdrop): Modifier {
+    if (!LocalAdvancedMaterialEnabled.current) return this
+    return textureBlur(
+        backdrop = backdrop,
+        shape = RoundedCornerShape(16.dp),
+        blurRadius = 150f,
+        colors = BlurDefaults.blurColors(blendColors = rememberLogoBlend()),
+        contentBlendMode = BlendMode.DstIn,
+    )
 }
 
 @Composable
@@ -364,27 +351,13 @@ private fun AboutLogoTitle(
     backdrop: LayerBackdrop,
     modifier: Modifier = Modifier,
 ) {
-    val advanced = LocalAdvancedMaterialEnabled.current
-    val logoBlend = rememberLogoBlend()
     Text(
         text = text,
         fontSize = 35.sp,
         fontWeight = FontWeight.Bold,
         color = MiuixTheme.colorScheme.onBackground,
         textAlign = TextAlign.Center,
-        modifier = modifier.then(
-            if (advanced) {
-                Modifier.textureBlur(
-                    backdrop = backdrop,
-                    shape = RoundedCornerShape(16.dp),
-                    blurRadius = 150f,
-                    colors = BlurDefaults.blurColors(blendColors = logoBlend),
-                    contentBlendMode = BlendMode.DstIn,
-                )
-            } else {
-                Modifier
-            },
-        ),
+        modifier = modifier.aboutLogoTint(backdrop),
     )
 }
 

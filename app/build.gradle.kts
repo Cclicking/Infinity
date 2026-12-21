@@ -8,6 +8,9 @@ plugins {
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
+    getProperty("infinity.signingProperties")?.let { path ->
+        rootProject.file(path).inputStream().use { load(it) }
+    }
 }
 
 fun signingProperty(name: String): String? =

@@ -143,7 +143,7 @@ internal fun NeteaseSettingsScreen(onBack: () -> Unit, backdrop: LayerBackdrop) 
                             }
                         } else if (confirmLogout) {
                             Text("退出当前网易云账号？", style = MiuixTheme.textStyles.subtitle)
-                            Text("将清除本机登录信息，保留寻音中的本地收藏。", fontSize = 14.sp)
+                            Text("将清除本机登录信息，保留 Infinity 中的本地收藏。", fontSize = 14.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 TextButton(text = "取消", onClick = { confirmLogout = false })
                                 TextButton(text = "退出登录", onClick = { action = AccountAction.Logout })

@@ -1,4 +1,4 @@
-# 寻音
+# Infinity
 <picture>
   <source srcset="assets/Hyperify-Project-Logo-White.webp" media="(prefers-color-scheme: dark)">
   <img src="assets/Hyperify-Project-Logo.webp" alt="Hyperify Project" width="150">
@@ -11,15 +11,22 @@
 **[开发者手记](https://github.com/misaka10902/Megurine/tree/main/assets/note.md)**
 
 ## 项目简介
-寻音是一款基于 Compose Miuix 和 AndroidX Media3 构建的 Android 多源在线音乐播放器，以 OkHttp3 作为网络连接框架，支持 MusicFree 在线音源、LISTEN.moe 在线电台、WebDAV 云端歌曲和本地歌曲的播放，界面设计和交互全面契合小米澎湃OS，为小米用户带来更一致的听歌体验。
+Infinity 基于 [寻音（Megurine）](https://github.com/misaka10902/Megurine) 开发，是一款基于 Compose Miuix 和 AndroidX Media3 构建的 Android 多源在线音乐播放器，以 OkHttp3 作为网络连接框架，支持 MusicFree 在线音源、LISTEN.moe 在线电台、WebDAV 云端歌曲和本地歌曲的播放，界面设计和交互全面契合小米澎湃OS，为小米用户带来更一致的听歌体验。
 
 **不知道这是不是您想象中的“小米音乐”呢？**
 
-## 声明
+## 开源许可
+
+[![License AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
+
+完整许可见 [LICENSE](LICENSE)。应用安装包内也包含 [AGPL-3.0 全文](app/src/main/assets/licenses/AGPL-3.0.txt)。第三方组件保留各自的许可和版权声明。
+
 - 本项目使用了 Miuix、AndroidX Media3 等基于 Apache-2.0 协议开源的组件，其余非基于 Apache-2.0 协议的源代码，依据上游项目 [MusicFree](https://github.com/maotoumao/MusicFree) 和 [Melox](https://github.com/Inefy-03/Melox) 的开源协议，以 AGPL-3.0 协议开源。
+
+## 声明
 - 本软件为免费软件，如您在闲鱼等平台发现有商家兜售本项目，请立即向平台举报。
 - 本项目唯一发布渠道为 GitHub，目前除酷安外无任何社交账号、群组等联系方式，请谨防上当受骗！
-- 本项目不内置任何接口，导入第三方接口时，请遵循 MusicFree 的相关协议。
+- Infinity 已集成网易云音乐，导入第三方接口时，请遵循 MusicFree 的相关协议。
 
 ## 软件界面预览
 ### 主要页面

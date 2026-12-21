@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -47,7 +46,6 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.LayerOutsets
@@ -95,9 +93,9 @@ import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
+import moe.megurine.music.ui.components.InfinityLogo
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Recording
 import top.yukonga.miuix.kmp.material.RuntimeShader
 import top.yukonga.miuix.kmp.material.asBrush
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -366,10 +364,8 @@ private fun OobeWelcomeScreen(
                     .blur(12.dp * (1f - mark.value), BlurredEdgeTreatment.Unbounded),
                 contentAlignment = Alignment.Center,
             ) {
-                Image(
-                    imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
-                    contentDescription = null,
-                    colorFilter = if (capture == null) ColorFilter.tint(scheme.onBackground) else null,
+                InfinityLogo(
+                    color = scheme.onBackground,
                     modifier = Modifier.requiredSize(OobeMarkSize).then(
                         capture?.let {
                             Modifier.textureBlur(
