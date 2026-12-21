@@ -16,7 +16,7 @@ import moe.megurine.music.music.store.CoverOverrideStore
 
 class ArtworkProvider : ContentProvider() {
     internal companion object {
-        private const val AUTHORITY = "moe.megurine.music.artwork"
+        private const val AUTHORITY = "com.click.infinity.artwork"
         private const val DIR = AppCache.ARTWORK_DIR
         private const val UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"

@@ -118,8 +118,11 @@ fun ProfileScreen(
         settings.profileLayout.filter { it.visible }
     }
 
-    val recentPlaylists = remember(playlists) {
-        playlists.sortedByDescending { it.createdAt }.take(12)
+    val cloud = rememberCloudPage()
+    val recentPlaylists = remember(playlists, cloud.lists) {
+        val local = playlists.sortedByDescending { it.createdAt }
+        val remote = cloud.lists.map { it.toCard() }
+        (local.take(6) + remote.take(6) + local.drop(6) + remote.drop(6)).take(12)
     }
     val profileFollowedArtists = remember(followedArtists) {
         followedArtists.asReversed().take(15)
@@ -297,6 +300,8 @@ fun ProfileScreen(
                                             selected = false,
                                             selectionMode = false,
                                             onClick = { onOpenPlaylist(playlist) },
+                                            summary = cloud.lists.find { "ncm:list:${it.id}" == playlist.id }
+                                                ?.let { "网易云 · ${it.count} 首" } ?: "${playlist.songs.size} 首",
                                             onLongPress = null,
                                             dragModifier = Modifier.weight(1f),
                                         )

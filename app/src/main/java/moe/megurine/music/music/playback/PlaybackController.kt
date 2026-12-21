@@ -115,8 +115,70 @@ object PlaybackController {
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state
 
+    private val reports = kotlinx.coroutines.channels.Channel<suspend () -> Unit>(64)
+    private val listening = moe.megurine.music.music.service.netease.Listening { id, seconds, epoch ->
+        reports.trySend { StreamApi.netease.report(id, seconds, epoch) }
+    }
+    init {
+        scope.launch {
+            for (send in reports) {
+                try {
+                    send()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    android.util.Log.w("Playback", "网易云听歌记录上报未获确认")
+                }
+            }
+        }
+    }
+
+    private fun record(playing: Boolean, transition: Boolean = false) {
+        val id = player?.currentMediaItem?.mediaId?.takeIf { it.startsWith("ncm:") }
+            ?.removePrefix("ncm:")?.toLongOrNull()
+        listening.update(id, playing, SystemClock.elapsedRealtime(),
+            moe.megurine.music.music.service.netease.NeteaseService.epoch.get(), transition)
+    }
+
+    private var fmSession: Any? = null
+    private var fmLoading = false
+
+    fun startPersonalFm(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        playSongs(songs)
+        fmSession = Any()
+        extendFm()
+    }
+
+    private fun extendFm() {
+        val token = fmSession ?: return
+        val p = player ?: return
+        if (fmLoading || queue.size - p.currentMediaItemIndex > 2) return
+        fmLoading = true
+        scope.launch {
+            try {
+                val fresh = StreamApi.netease.catalog.fm()
+                if (fmSession !== token) return@launch
+                val known = queue.mapTo(hashSetOf()) { it.id }
+                fresh.filter { known.add(it.id) }.forEach { addToQueue(it) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (fmSession === token) Toast.makeText(MegurineApp.instance, "私人 FM 续播加载失败", Toast.LENGTH_SHORT).show()
+            } finally {
+                if (fmSession === token) fmLoading = false
+            }
+        }
+    }
+
+    private fun stopFm() {
+        fmSession = null
+        fmLoading = false
+    }
+
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            record(isPlaying)
             sync()
         }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -139,6 +201,8 @@ object PlaybackController {
             sync()
         }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            record(player?.isPlaying == true, true)
+            extendFm()
             resetBufferWatch()
             watchPosMs = -1L
             watchAtMs = 0L
@@ -166,6 +230,15 @@ object PlaybackController {
                 return
             }
             val song = _state.value.song ?: return
+            if (song.isNeteaseNative) {
+                player?.pause()
+                val reason = generateSequence<Throwable>(error) { it.cause }
+                    .filterIsInstance<moe.megurine.music.music.service.netease.NeteaseError>()
+                    .firstOrNull()?.reason ?: "网易云播放失败，请检查网络或登录状态"
+                _state.update { it.copy(error = reason, isLoading = false) }
+                Toast.makeText(MegurineApp.instance, reason, Toast.LENGTH_SHORT).show()
+                return
+            }
             if (!song.isOnline) {
                 scope.launch {
                     delay(1_000)
@@ -231,6 +304,8 @@ object PlaybackController {
     }
 
     fun detach(keepRadio: Boolean = false) {
+        stopFm()
+        record(false, true)
         saveSession()
         fadeJob?.cancel()
         uiPausePending = false
@@ -556,7 +631,7 @@ object PlaybackController {
     }
 
     private fun warmShare(song: Song) {
-        if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return
+        if (song.isNeteaseNative || song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return
         scope.launch {
             val link = StreamApi.warmShareUrl(song) ?: return@launch
             if (link.isBlank()) return@launch
@@ -567,9 +642,12 @@ object PlaybackController {
     fun ensureIslandShare(song: Song) = warmShare(song)
 
     fun playSongs(songs: List<Song>, startIndex: Int = 0, startPositionMs: Long = 0L) {
+        stopFm()
+        record(false, true)
         if (songs.isEmpty()) return
-        val requested = songs[startIndex.coerceIn(0, songs.lastIndex)]
-        if (!requested.isLocal && !requested.isCloud && MusicFreePluginStore.enabledPlugins().isEmpty()) {
+        val resolved = songs.map { StreamApi.entrySong(it).takeIf { entry -> entry.isNeteaseNative || it.isNeteaseNative } ?: it }
+        val requested = resolved[startIndex.coerceIn(0, resolved.lastIndex)]
+        if (!requested.isNeteaseNative && !requested.isLocal && !requested.isCloud && MusicFreePluginStore.enabledPlugins().isEmpty()) {
             Toast.makeText(MegurineApp.instance, "没有可用音源，请在设置中导入", Toast.LENGTH_SHORT).show()
             return
         }
@@ -578,22 +656,22 @@ object PlaybackController {
         val index = startIndex.coerceIn(0, songs.lastIndex)
         _state.update {
             it.copy(
-                queue = songs,
+                queue = resolved,
                 index = index,
-                song = songs[index],
+                song = requested,
                 positionMs = startPositionMs.coerceAtLeast(0L),
-                durationMs = songs[index].durationMs,
+                durationMs = requested.durationMs,
                 positionUpdateElapsedRealtimeMs = SystemClock.elapsedRealtime(),
                 error = null,
                 isLoading = true,
             )
         }
-        MusicLibrary.addHistory(songs[index])
-        warmShare(songs[index])
+        MusicLibrary.addHistory(requested)
+        warmShare(requested)
 
         lastSyncedIndex = -1
         trackDirection = 1
-        scope.launch { prepareAndPlay(songs, index, startPositionMs) }
+        scope.launch { prepareAndPlay(resolved, index, startPositionMs) }
     }
 
     fun isRadio(): Boolean = radioActive
@@ -602,6 +680,8 @@ object PlaybackController {
         if (radioActive) (ListenMoeController.positionMs() + radioOffsetMs).coerceAtLeast(0L) else 0L
 
     fun startRadio(station: ListenMoeStation, autoPlay: Boolean = true) {
+        stopFm()
+        record(false, true)
         radioActive = true
         radioOffsetMs = 0L
         radioWasPlaying = false
@@ -937,7 +1017,7 @@ object PlaybackController {
     }
 
     fun applySourceSwitch(songId: String, updated: Song, queueSourcePlugin: String = "") {
-        if (queueSourcePlugin.isNotBlank()) queuePreferredPlugin = queueSourcePlugin
+        queuePreferredPlugin = queueSourcePlugin.takeUnless { updated.isNeteaseNative }.orEmpty()
         if (radioActive) return
         val index = queue.indexOfFirst { it.id == songId }
         if (index < 0) return
@@ -956,7 +1036,10 @@ object PlaybackController {
                 }
             }
         }
-        if (player?.currentMediaItemIndex != index) return
+        if (player?.currentMediaItemIndex != index) {
+            if (changed) player?.replaceMediaItem(index, updated.toMediaItem(currentBr))
+            return
+        }
         reloadCurrent()
         if (changed) refreshLiveLyric()
     }
@@ -1026,7 +1109,19 @@ object PlaybackController {
         sync()
     }
 
+    fun onNeteaseAccountChanged() {
+        stopFm()
+        record(false, true)
+        moe.megurine.music.music.service.netease.NeteaseCatalog.reset()
+        val native = queue.filter { it.isNeteaseNative }
+        if (native.isEmpty()) return
+        if (native.size == queue.size) clearQueue()
+        else native.forEach { removeFromQueue(it.id) }
+    }
+
     fun clearQueue() {
+        stopFm()
+        record(false, true)
         val p = player ?: return
         leaveRadio()
         queue = emptyList()

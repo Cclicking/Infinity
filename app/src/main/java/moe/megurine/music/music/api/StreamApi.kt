@@ -9,7 +9,17 @@ import moe.megurine.music.music.lyrics.StreamLyricStore
 import moe.megurine.music.music.playback.PlaybackController
 import moe.megurine.music.music.plugin.MusicFreePlugin
 
+import moe.megurine.music.music.NATIVE_NETEASE
+import moe.megurine.music.music.service.netease.NeteaseService
+import moe.megurine.music.music.store.MusicLibrary
+
 object StreamApi {
+    internal val netease by lazy { NeteaseService(moe.megurine.music.MegurineApp.instance) }
+
+    fun searchSourceId(): String =
+        if (MusicLibrary.settings.value.searchPluginId == NATIVE_NETEASE) NATIVE_NETEASE
+        else selectedSearchPlugin()?.id ?: NATIVE_NETEASE
+
     const val NETEASE = "netease"
 
     const val AUTO_SOURCE = "mfauto"
@@ -155,7 +165,12 @@ object StreamApi {
 
     suspend fun rankingBoards(): List<RankingItem> = RankingCache.rankingBoards()
 
-    suspend fun playlistTracks(id: String): OnlinePlaylistInfo = RankingCache.playlistTracks(id)
+    suspend fun playlistTracks(id: String): OnlinePlaylistInfo =
+        if (id == "ncm:daily") {
+            OnlinePlaylistInfo("每日推荐", "", netease.catalog.daily())
+        } else if (id.startsWith("ncm:list:")) {
+            OnlinePlaylistInfo("", "", netease.catalog.tracks(id.removePrefix("ncm:list:").toLong()))
+        } else RankingCache.playlistTracks(id)
 
     suspend fun playlistFirstCover(playlistId: String): String = RankingCache.playlistFirstCover(playlistId)
 
@@ -167,21 +182,24 @@ object StreamApi {
         artistId: String,
         artistName: String = "",
         pluginId: String = "",
-    ): ArtistInfo? = SourceArtist.info(artistId, artistName, pluginId)
+    ): ArtistInfo? = if (pluginId == NATIVE_NETEASE) netease.catalog.artist(artistId, artistName)
+        else SourceArtist.info(artistId, artistName, pluginId)
 
     suspend fun artistSongs(
         artistId: String,
         page: Int,
         pluginId: String = "",
         artistName: String = "",
-    ): Pair<List<Song>, Boolean> = SourceArtist.songs(artistId, page, pluginId, artistName)
+    ): Pair<List<Song>, Boolean> = if (pluginId == NATIVE_NETEASE) netease.catalog.artist(artistId, artistName).hotSongs to false
+        else SourceArtist.songs(artistId, page, pluginId, artistName)
 
     suspend fun artistAlbums(
         artistId: String,
         page: Int,
         pluginId: String = "",
         artistName: String = "",
-    ): Pair<List<ArtistAlbum>, Boolean> = SourceArtist.albums(artistId, page, pluginId, artistName)
+    ): Pair<List<ArtistAlbum>, Boolean> = if (pluginId == NATIVE_NETEASE) netease.catalog.artistAlbums(artistId, page)
+        else SourceArtist.albums(artistId, page, pluginId, artistName)
 
     suspend fun artistAvatar(name: String, artistId: String = "", pluginId: String = ""): String =
         SourceArtist.avatar(name, artistId, pluginId)
@@ -192,7 +210,8 @@ object StreamApi {
         albumMid: String = "",
         albumName: String = "",
         artistName: String = "",
-    ): AlbumInfo? = SourceAlbum.info(albumId, albumMid, pluginId, albumName, artistName)
+    ): AlbumInfo? = if (pluginId == NATIVE_NETEASE) netease.catalog.album(albumId, albumName, artistName)
+        else SourceAlbum.info(albumId, albumMid, pluginId, albumName, artistName)
 
     fun restorePreferredSources(context: Context) = StreamResolver.restorePreferredSources(context)
 
@@ -303,7 +322,11 @@ object StreamApi {
     fun clearLyricOverrides() = StreamLyricStore.clearLyricOverrides()
     fun lyricOverrideBytes(): Long = StreamLyricStore.lyricOverrideBytes()
 
-    suspend fun comments(song: Song, page: Int): CommentPage = StreamResolver.comments(song, page)
+    suspend fun comments(song: Song, page: Int): CommentPage {
+        val target = entrySong(song)
+        return if (target.isNeteaseNative) netease.catalog.comments(target, page.coerceAtLeast(1))
+        else StreamResolver.comments(song, page)
+    }
 
     fun commentKey(song: Song): String = StreamResolver.commentKey(song)
 

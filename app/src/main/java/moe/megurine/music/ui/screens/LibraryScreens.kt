@@ -84,6 +84,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun PlaylistScreen(
+    onCloud: (String, String, String) -> Unit,
     onOpen: (Playlist) -> Unit,
     onCreate: () -> Unit,
     modifier: Modifier = Modifier,
@@ -197,7 +198,9 @@ fun PlaylistScreen(
     }
     val insetModifier = modifier
 
-    if (displayPlaylists.isEmpty()) {
+    var cloudPages by remember { mutableIntStateOf(1) }
+    val cloud = rememberCloudPage(cloudPages)
+    if (displayPlaylists.isEmpty() && !cloud.loading && !cloud.error && cloud.lists.isEmpty()) {
         Box(
             modifier = modifier
                 .fillMaxSize(),
@@ -285,6 +288,31 @@ fun PlaylistScreen(
                 )
             }
         }
+        // Keep draggable local playlists first so their reorder indices remain stable.
+        if (!editing && (cloud.lists.isNotEmpty() || cloud.error || cloud.loading)) {
+            if (displayPlaylists.isNotEmpty() && cloud.lists.isNotEmpty()) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.fillMaxWidth())
+                }
+            }
+            itemsIndexed(cloud.lists, key = { _, list -> "ncm:list:${list.id}" }) { _, list ->
+                val card = list.toCard()
+                PlaylistCard(
+                    playlist = card, selected = false, selectionMode = false,
+                    onClick = { onCloud(card.id, card.name, card.cover) }, onLongPress = null,
+                    summary = (if (list.owner == cloud.uid) "创建" else "收藏") + " · ${list.count} 首",
+                )
+            }
+            if (cloud.loading || cloud.hasMore || cloud.error) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    if (cloud.loading) Text("正在读取歌单…")
+                    else top.yukonga.miuix.kmp.basic.TextButton(
+                        text = if (cloud.error) "重新加载网易云歌单" else "加载更多歌单",
+                        onClick = { if (cloud.error) cloudRevision.value++ else cloudPages++ },
+                    )
+                }
+            }
+        }
     }
     }
 }
@@ -310,6 +338,7 @@ internal fun PlaylistCard(
     onClick: () -> Unit,
     onLongPress: (() -> Unit)?,
     dragModifier: Modifier = Modifier,
+    summary: String = "${playlist.songs.size} 首",
 ) {
     val appActions2 = LocalAppActions.current
     val scheme = MiuixTheme.colorScheme
@@ -376,7 +405,7 @@ internal fun PlaylistCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${playlist.songs.size} 首",
+                text = summary,
                 modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 6.dp),
                 color = scheme.onSurfaceSecondary,
                 fontSize = 12.sp,

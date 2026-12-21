@@ -146,17 +146,10 @@ fun SourceSwitchSheet(
     val target = lastSong
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val plugins = MusicFreePluginStore.enabledPlugins()
+    val plugins = listOf(moe.megurine.music.music.NATIVE_NETEASE to "网易云音乐服务") +
+        MusicFreePluginStore.enabledPlugins().map { it.id to it.displayName }
     val currentPluginId = target?.let { appActions.stream.streamPluginId(it) }
-    val state = remember(plugins) {
-        PickerSheetState(
-            if (plugins.isEmpty()) {
-                PickerSheetPhase.Empty(MiuixIcons.Symbol.SoundWave.toImageVector(), "没有可用音源")
-            } else {
-                PickerSheetPhase.Content
-            },
-        )
-    }
+    val state = remember { PickerSheetState() }
 
     PickerSheet(
         visible = visible && target != null,
@@ -165,11 +158,11 @@ fun SourceSwitchSheet(
         state = state,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        plugins.forEach { plugin ->
-            val selected = plugin.id == currentPluginId
+        plugins.forEach { (sourceId, label) ->
+            val selected = sourceId == currentPluginId
             AppEntry(
                 icon = MiuixIcons.Symbol.SoundWave.toImageVector(),
-                text = plugin.displayName,
+                text = label,
                 iconSize = AppIconSize,
                 selected = selected,
                 trailing = if (selected) {
@@ -191,16 +184,17 @@ fun SourceSwitchSheet(
             ) {
                 onDismiss()
                 val current = lastSong ?: return@AppEntry
+                if (selected) return@AppEntry
                 scope.launch {
                     val matched = withContext(Dispatchers.IO) {
-                        runCatching { appActions.stream.matchInPlugin(plugin.id, current) }.getOrNull()
+                        runCatching { appActions.stream.matchInPlugin(sourceId, current) }.getOrNull()
                     }
                     if (matched != null) {
-                        appActions.stream.setPreferredSource(current, plugin.id, matched)
+                        appActions.stream.setPreferredSource(current, sourceId, matched)
                         appActions.playback.applySourceSwitch(
                             current.id,
                             appActions.stream.adoptSourceMetadata(current, matched),
-                            plugin.id,
+                            sourceId,
                         )
                     } else {
                         Toast.makeText(context, "未找到同名歌曲", Toast.LENGTH_SHORT).show()

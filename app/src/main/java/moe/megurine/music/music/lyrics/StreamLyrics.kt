@@ -27,7 +27,7 @@ private fun currentOverride(song: Song): LyricResult? {
 }
 
 fun lyricTag(song: Song): String {
-    val base = if (song.isLocal || song.isCloud || song.isRadio) {
+    val base = if (song.isNeteaseNative) song.id else if (song.isLocal || song.isCloud || song.isRadio) {
         song.lyricId.ifBlank { song.id }
     } else {
         val plugin = StreamApi.streamPluginId(song).orEmpty()
@@ -113,6 +113,12 @@ suspend fun fullLyric(song: Song): LyricResult? = withContext(Dispatchers.IO) {
     readLyricDisk(song)?.let {
         putLyricMemory(song, it)
         return@withContext it
+    }
+    if (song.isNeteaseNative) {
+        val native = StreamApi.netease.catalog.lyrics(song) ?: return@withContext null
+        putLyricMemory(song, native)
+        writeLyricDisk(song, native)
+        return@withContext native
     }
     val pluginId = StreamApi.streamPluginId(song) ?: MusicFreeRuntime.parseSource(song.source)?.second
         ?: return@withContext null

@@ -28,7 +28,7 @@ android {
     compileSdkMinor = 2
 
     defaultConfig {
-        applicationId = "moe.megurine.music"
+        applicationId = "com.click.infinity"
         minSdk = 33
         targetSdk = 37
         versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 75
@@ -167,6 +167,7 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
 
     implementation(libs.okhttp3)
+    implementation("com.google.zxing:core:3.5.3")
 
     implementation(libs.reorderable)
 

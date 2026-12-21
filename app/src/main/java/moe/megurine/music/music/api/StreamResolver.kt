@@ -69,6 +69,7 @@ internal object StreamResolver {
 
     fun streamPluginId(song: Song): String? {
         sourceOverrides[song.id]?.let { return it.pluginId }
+        if (song.isNeteaseNative) return song.source
         MusicFreeRuntime.parseSource(song.source)?.second?.takeIf { it.isNotBlank() }?.let { return it }
         return if (song.isAutoSource) streamPlugins[song.id] else null
     }
@@ -76,7 +77,7 @@ internal object StreamResolver {
     fun entrySong(song: Song): Song = sourceOverrides[song.id]?.matched ?: song
 
     fun entryPluginId(song: Song): String =
-        sourceOverrides[song.id]?.pluginId
+        sourceOverrides[song.id]?.pluginId ?: song.source.takeIf { song.isNeteaseNative }
             ?: MusicFreeRuntime.parseSource(song.source)?.second.orEmpty()
 
     fun needsSourceRematch(song: Song): Boolean {
@@ -217,7 +218,7 @@ internal object StreamResolver {
     }
 
     suspend fun resolveStream(song: Song, br: Int, force: Boolean = false): StreamInfo? {
-        if (song.isLocal || song.isCloud || song.id.isBlank()) return null
+        if (song.isNeteaseNative || song.isLocal || song.isCloud || song.id.isBlank()) return null
         val title = SongMatcher.switchTitle(song)
         if (song.isMusicFree) {
             resolveStreamUrl(song.id, br, song.source, force, title, song.artistText)
@@ -230,7 +231,7 @@ internal object StreamResolver {
     }
 
     suspend fun prefetch(song: Song?, br: Int) {
-        if (song == null || song.isLocal || song.isCloud || song.id.isBlank()) return
+        if (song == null || song.isNeteaseNative || song.isLocal || song.isCloud || song.id.isBlank()) return
         if (song.isMusicFree) {
             if (cachedStreamUrl(song.id, br, song.source) == null) {
                 runCatching { resolveStreamUrl(song.id, br, song.source) }.let {}
@@ -246,7 +247,7 @@ internal object StreamResolver {
     }
 
     suspend fun fallbackPlaybackSource(song: Song, br: Int): Song? = withContext(Dispatchers.IO) {
-        if (!song.isOnline) return@withContext null
+        if (song.isNeteaseNative || !song.isOnline) return@withContext null
         MusicFreePluginStore.load()
         MusicFreeRuntime.prepare()
         val order = MusicFreePluginStore.enabledPlugins().map { it.id }
@@ -272,6 +273,12 @@ internal object StreamResolver {
     fun setPreferredSource(song: Song, pluginId: String, matched: Song? = null) {
         val songId = song.id
         if (songId.isBlank() || pluginId.isBlank()) return
+        if (matched != null && (song.isNeteaseNative || matched.isNeteaseNative || sourceOverrides[songId]?.matched?.isNeteaseNative == true)) {
+            sourceOverrides.remove(matched.id)
+            sourceOverrides[songId] = SourceOverride(pluginId, matched)
+            invalidateSongStream(songId)
+            return
+        }
         SourcePreferenceStore.setPreferred(songId, pluginId)
         SourcePreferenceStore.persist()
         if (song.isMusicFree && matched != null) {
@@ -393,7 +400,7 @@ internal object StreamResolver {
 
     fun commentKey(song: Song): String {
         val entry = entrySong(song)
-        val pluginId = commentPlugin(song).orEmpty()
+        val pluginId = if (entry.isNeteaseNative) entry.source else commentPlugin(song).orEmpty()
         return "${SongKey(entry.platformKey, pluginId, entry.id)}|${song.id}"
     }
 

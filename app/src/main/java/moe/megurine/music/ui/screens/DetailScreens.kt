@@ -750,10 +750,27 @@ fun OnlinePlaylistScreen(
     var adding by remember(playlistId) { mutableStateOf(false) }
     val columns = songColumns()
 
-    LaunchedEffect(playlistId) {
+    var reload by remember(playlistId) { mutableIntStateOf(0) }
+    val native = playlistId.startsWith("ncm:list:") || playlistId == "ncm:daily"
+    val revision = if (playlistId.startsWith("ncm:list:")) cloudRevision.collectAsStateWithLifecycle().value else 0
+    LaunchedEffect(playlistId, reload, revision) {
         loading = true
-        val info = runCatching { appActions.stream.playlistTracks(playlistId) }
-            .getOrDefault(OnlinePlaylistInfo("", "", emptyList()))
+        val info = runCatching {
+            if (reload == 0) appActions.stream.playlistTracks(playlistId)
+            else {
+                val catalog = moe.megurine.music.music.api.StreamApi.netease.catalog
+                val fresh = if (playlistId == "ncm:daily") catalog.daily(true)
+                    else catalog.tracks(playlistId.removePrefix("ncm:list:").toLong(), true)
+                OnlinePlaylistInfo(name, cover, fresh)
+            }
+        }
+            .onFailure { error ->
+                if (native && error !is kotlinx.coroutines.CancellationException) {
+                    val message = (error as? moe.megurine.music.music.service.netease.NeteaseError)?.reason
+                    Toast.makeText(context, message ?: "歌单加载失败，请下拉重试", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .getOrDefault(OnlinePlaylistInfo("", "", songs))
         if (info.name.isNotBlank()) name = info.name
         cover = info.cover.ifBlank { cover }
         songs = info.songs
@@ -790,6 +807,11 @@ fun OnlinePlaylistScreen(
         autoHideTitle = true,
         autoHideTitleInWideScreen = true,
         listState = listState,
+        pullRefresh = if (native) PullRefreshSpec(
+            isRefreshing = loading && reload > 0,
+            onRefresh = { if (!loading) reload++ },
+            texts = listOf("下拉更新歌单", "松手更新", "正在更新", "刷新结束"),
+        ) else null,
         endAction = null,
         header = {
             Row(
@@ -868,6 +890,9 @@ fun OnlinePlaylistScreen(
                                 tint = scheme.onSurfaceVariantSummary,
                             )
                         }
+                    }
+                    if (playlistId.startsWith("ncm:list:")) {
+                        playlistId.removePrefix("ncm:list:").toLongOrNull()?.let { CloudSubscribe(it) }
                     }
                 }
             }

@@ -53,7 +53,11 @@ internal fun CreatePlaylistDialog(
     title: String = "新建歌单",
     initialName: String = "",
     confirmText: String = "创建",
+    onCreateCloud: ((String) -> Unit)? = null,
+    creating: Boolean = false,
+    initiallyCloud: Boolean = false,
 ) {
+    var cloud by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -61,7 +65,10 @@ internal fun CreatePlaylistDialog(
     val fieldHandle = rememberNativeTextFieldHandle()
 
     LaunchedEffect(show) {
-        if (show) name = initialName
+        if (show) {
+            name = initialName
+            cloud = initiallyCloud
+        }
     }
 
     AutoFocusImeEffect(fieldHandle, show)
@@ -77,7 +84,7 @@ internal fun CreatePlaylistDialog(
         keyboard?.hide()
         focusManager.clearFocus()
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-        onConfirm(value)
+        if (cloud && onCreateCloud != null) onCreateCloud(value) else onConfirm(value)
     }
 
     GlassDialog(
@@ -88,9 +95,17 @@ internal fun CreatePlaylistDialog(
         material = glassSurfaceMaterial(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            if (onCreateCloud != null) {
+                moe.megurine.music.ui.components.PlaylistTabs(
+                    cloud = cloud,
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    onSelect = { if (!creating) cloud = it },
+                )
+            }
             DialogTextField(
                 value = name,
-                onValueChange = { name = it },
+                onValueChange = { if (!creating) name = it },
                 hint = "歌单名称",
                 textStyle = TextStyle(
                     fontSize = 16.sp,
@@ -98,6 +113,11 @@ internal fun CreatePlaylistDialog(
                 ),
                 handle = fieldHandle,
             )
+            androidx.compose.animation.AnimatedVisibility(visible = cloud && onCreateCloud != null) {
+                Text("将在当前网易云账号下创建私密歌单",
+                    modifier = Modifier.padding(top = 8.dp), fontSize = 13.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -112,10 +132,11 @@ internal fun CreatePlaylistDialog(
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Normal,
                 ) {
-                    Text("取消", style = MiuixTheme.textStyles.button)
+                    Text(if (creating) "后台创建" else "取消", style = MiuixTheme.textStyles.button)
                 }
                 TextButton(
-                    text = confirmText,
+                    text = if (creating) "创建中…" else confirmText,
+                    enabled = name.isNotBlank() && !creating,
                     onClick = { confirm(name.trim()) },
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f),

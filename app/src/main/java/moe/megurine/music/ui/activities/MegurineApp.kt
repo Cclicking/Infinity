@@ -434,7 +434,9 @@ fun MegurineApp() {
     var commentsSong by remember { mutableStateOf<Song?>(null) }
     var sourceSwitchSong by remember { mutableStateOf<Song?>(null) }
     var artistPickerSong by remember { mutableStateOf<Song?>(null) }
+    var createCloudFirst by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var cloudRequest by remember { mutableStateOf<Any?>(null) }
     var createForSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
     var showQueueSheet by remember { mutableStateOf(false) }
@@ -1386,7 +1388,9 @@ fun MegurineApp() {
                                 },
                                 onOpenPlaylists = { navigateFromPlayer(MusicRoute.Playlists()) },
                                 onOpenPlaylist = { playlist ->
-                                    navigateFromPlayer(MusicRoute.PlaylistDetail(playlistId = playlist.id))
+                                    if (playlist.id.startsWith("ncm:list:")) {
+                                        navigateFromPlayer(MusicRoute.OnlinePlaylist(playlist.id, playlist.name, playlist.cover))
+                                    } else navigateFromPlayer(MusicRoute.PlaylistDetail(playlistId = playlist.id))
                                 },
                                 onOpenArtist = { artist ->
                                     navigateFromPlayer(
@@ -1479,6 +1483,7 @@ fun MegurineApp() {
                         },
                         body = { topInset, playlistScrollBehavior ->
                         PlaylistScreen(
+                            onCloud = { id, name, cover -> pushRoute(MusicRoute.OnlinePlaylist(id, name, cover)) },
                             modifier = Modifier.fillMaxSize(),
                             onOpen = { playlist -> pushRoute(MusicRoute.PlaylistDetail(playlistId = playlist.id)) },
                             onCreate = {
@@ -1716,9 +1721,15 @@ fun MegurineApp() {
                     )
                 }
             }
+            entry<MusicRoute.NeteaseSettings> {
+                NavPage { pageBackdrop ->
+                    moe.megurine.music.ui.screens.NeteaseSettingsScreen({ popRoute() }, pageBackdrop)
+                }
+            }
             entry<MusicRoute.SourceSettings> {
                 NavPage { pageBackdrop ->
                     SourceSettingsScreen(
+                        onOpenNetease = { pushRoute(MusicRoute.NeteaseSettings()) },
                         onBack = { popRoute() },
                         backdrop = pageBackdrop,
                     )
@@ -1992,7 +2003,7 @@ fun MegurineApp() {
                         MusicRoute.Artist(
                             name,
                             id,
-                            appActions.stream.selectedSearchPlugin()?.id.orEmpty(),
+                            moe.megurine.music.music.api.StreamApi.searchSourceId(),
                         ),
                     )
                 },
@@ -2003,7 +2014,7 @@ fun MegurineApp() {
                             name = name,
                             artist = artist,
                             albumId = id,
-                            pluginId = appActions.stream.selectedSearchPlugin()?.id.orEmpty(),
+                            pluginId = moe.megurine.music.music.api.StreamApi.searchSourceId(),
                             albumMid = mid,
                         ),
                     )
@@ -2199,7 +2210,47 @@ fun MegurineApp() {
 
             CreatePlaylistDialog(
                 show = showCreateDialog,
-                onDismiss = { showCreateDialog = false },
+                creating = cloudRequest != null,
+                initiallyCloud = createCloudFirst && createForSongs.isNotEmpty(),
+                onDismiss = {
+                    cloudRequest = null
+                    showCreateDialog = false
+                    createForSongs = emptyList()
+                },
+                onCreateCloud = { name ->
+                    if (cloudRequest == null) {
+                        val selected = createForSongs
+                        val request = Any()
+                        cloudRequest = request
+                        scope.launch {
+                            val service = moe.megurine.music.music.api.StreamApi.netease
+                            var created = false
+                            val message = try {
+                                val owner = service.playlistOwner()
+                                    ?: throw moe.megurine.music.music.service.netease.NeteaseError("请先在在线音源中登录网易云账号")
+                                val ids = service.catalog.trackIdsForPlaylist(selected)
+                                val playlist = service.catalog.createPlaylist(name, owner)
+                                created = true
+                                if (ids.isNotEmpty()) service.catalog.addTracks(playlist, ids)
+                                if (ids.isEmpty()) "已创建网易云歌单「$name」" else "已创建「$name」并加入 ${ids.size} 首歌曲"
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                val reason = (e as? moe.megurine.music.music.service.netease.NeteaseError)?.reason
+                                if (created) "「$name」已创建，${reason ?: "请刷新歌单确认歌曲是否已加入"}"
+                                else reason ?: "无法确认创建结果，请检查网络并刷新歌单"
+                            } finally {
+                                if (created && cloudRequest === request) {
+                                    showCreateDialog = false
+                                    createForSongs = emptyList()
+                                }
+                                if (cloudRequest === request) cloudRequest = null
+                                moe.megurine.music.ui.screens.cloudRevision.value++
+                            }
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
                 onConfirm = { name ->
                     if (name.isNotBlank()) {
                         val playlist: Playlist = appActions.library.createPlaylist(name.trim())
@@ -2357,7 +2408,9 @@ fun MegurineApp() {
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     pickerSongs = emptyList()
                 },
-                onCreateNew = { songs ->
+                backdrop = sheetBackdrop ?: activePageLayer.value ?: activeBackdrop,
+                onCreateNew = { songs, cloud ->
+                    createCloudFirst = cloud
                     pickerSongs = emptyList()
                     createForSongs = songs
                     showCreateDialog = true

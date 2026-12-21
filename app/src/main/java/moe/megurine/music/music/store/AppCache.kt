@@ -95,6 +95,7 @@ object AppCache {
         CoverLoader.clearDisk()
         ArtworkProvider.clearFailures()
         StreamApi.clearCaches()
+        moe.megurine.music.music.service.netease.NeteaseCatalog.clearDisk()
         HomeRecommendStore.clear()
         ListenMoeController.clearMatchCache()
         FollowedArtistAvatarCache.clear(app)

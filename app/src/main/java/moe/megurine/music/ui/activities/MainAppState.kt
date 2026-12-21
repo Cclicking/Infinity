@@ -59,6 +59,7 @@ internal class MainAppState(
             is MusicRoute.LyricsSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.PlaybackSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.Equalizer -> target.copy(navId = ++routeSeq)
+            is MusicRoute.NeteaseSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.SourceSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.DownloadSettings -> target.copy(navId = ++routeSeq)
             is MusicRoute.DataSettings -> target.copy(navId = ++routeSeq)

@@ -22,6 +22,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import moe.megurine.music.MegurineApp
+import moe.megurine.music.music.NATIVE_NETEASE
+import moe.megurine.music.music.service.netease.NeteaseService
+import moe.megurine.music.music.service.netease.neteaseQuality
 import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.api.WebDavApi
 import moe.megurine.music.music.store.AppCache
@@ -306,6 +309,7 @@ object MediaCache {
                     throw IOException("非音频响应: $type")
                 }
 
+                if (source == NATIVE_NETEASE) return length
                 val total = totalAudioSize(ds)
                 if (total > 0L) {
                     val stored = StreamApi.storedStreamSizeFor(id, br, source)
@@ -422,7 +426,8 @@ object MediaCache {
                 WebDavApi.isCloudUrl(dataSpec.uri.toString())
 
             val suspect = MediaCache.isSuspect(context, dataSpec.uri.toString())
-            val factory = if (scheme == "file" || scheme == "content" || liveStream || offlineCloud || suspect) {
+            val native = host == "musicfree.local" && dataSpec.uri.getQueryParameter("source") == NATIVE_NETEASE
+            val factory = if (native || scheme == "file" || scheme == "content" || liveStream || offlineCloud || suspect) {
                 directFactory
             } else {
                 cachedFactory
@@ -469,6 +474,15 @@ object MediaCache {
         album: String = "",
         preferredPlugin: String = "",
     ): String? {
+        if (source == NATIVE_NETEASE) {
+            return try {
+                runBlocking { NeteaseService(MegurineApp.instance).catalog.stream(id, MusicLibrary.settings.value.quality.neteaseQuality).url }
+            } catch (e: IOException) {
+                throw e
+            } catch (e: Exception) {
+                throw IOException("网易云取流失败", e)
+            }
+        }
         StreamApi.cachedStreamUrl(id, br, source)?.let { return it }
         return runBlocking {
             runCatching {

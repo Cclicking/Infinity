@@ -6,7 +6,7 @@ import android.provider.MediaStore
 import java.io.File
 
 object PlayerBridge {
-    private const val LOCAL_AUDIO_AUTHORITY = "moe.megurine.music.localaudio"
+    private const val LOCAL_AUDIO_AUTHORITY = "com.click.infinity.localaudio"
 
     internal fun resolveFile(context: Context, uri: Uri): File? {
         val path = when (uri.authority) {

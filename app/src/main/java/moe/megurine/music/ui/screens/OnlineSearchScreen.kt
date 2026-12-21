@@ -46,6 +46,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.megurine.music.music.plugin.MusicFreePluginStore
+import moe.megurine.music.music.NATIVE_NETEASE
 import moe.megurine.music.music.api.SearchHistoryStore
 import moe.megurine.music.music.Song
 import moe.megurine.music.music.api.StreamApi.SearchAlbum
@@ -120,19 +121,12 @@ fun ColumnScope.OnlineSearchScreen(
     val searchPluginId = appActions.library.settings.collectAsStateWithLifecycle().value.searchPluginId
     val enabledPlugins by MusicFreePluginStore.plugins.collectAsStateWithLifecycle()
     val sourcePlugins = remember(enabledPlugins) {
-        MusicFreePluginStore.enabledPlugins()
+        listOf(SearchSource(NATIVE_NETEASE, "网易云音乐")) +
+            MusicFreePluginStore.enabledPlugins().map { SearchSource(it.id, it.displayName) }
     }
-    val activeSearchPluginId = remember(searchPluginId, sourcePlugins) {
-        sourcePlugins.firstOrNull { it.id == searchPluginId }?.id
-            ?: sourcePlugins.firstOrNull()?.id.orEmpty()
-    }
-    val sourceMissing = remember(sourcePlugins) {
-        sourcePlugins.isEmpty()
-    }
-    LaunchedEffect(searchPluginId, sourcePlugins) {
-        if (sourcePlugins.isNotEmpty() && sourcePlugins.none { it.id == searchPluginId }) {
-            appActions.library.setSearchPluginId(sourcePlugins.first().id)
-        }
+    val activeSearchPluginId = sourcePlugins.firstOrNull { it.id == searchPluginId }?.id ?: sourcePlugins.first().id
+    LaunchedEffect(activeSearchPluginId) {
+        if (searchPluginId != activeSearchPluginId) appActions.library.setSearchPluginId(activeSearchPluginId)
     }
 
     val density = LocalDensity.current
@@ -209,7 +203,7 @@ fun ColumnScope.OnlineSearchScreen(
             val next = runCatching { appActions.stream.searchSongs(kw, 30, page + 1) }
                 .getOrElse { emptyList() }
 
-            if (kw != searchedKeyword) {
+            if (kw != searchedKeyword || activeSearchPluginId != appActions.library.settings.value.searchPluginId) {
                 loadingMore = false
                 return@launch
             }
@@ -233,7 +227,7 @@ fun ColumnScope.OnlineSearchScreen(
             val next = runCatching {
                 appActions.stream.searchPlaylists(kw, 30, playlistPage * 30)
             }.getOrElse { emptyList() }
-            if (kw != searchedKeyword) {
+            if (kw != searchedKeyword || activeSearchPluginId != appActions.library.settings.value.searchPluginId) {
                 loadingMorePlaylists = false
                 return@launch
             }
@@ -489,7 +483,7 @@ fun ColumnScope.OnlineSearchScreen(
                             loadingMoreSongs = loadingMore,
                             onLoadMorePlaylists = { loadMorePlaylists() },
                             loadingMorePlaylists = loadingMorePlaylists,
-                            sourceMissing = sourceMissing,
+                            sourceMissing = false,
                             searchPluginId = activeSearchPluginId,
                         )
                     }
@@ -594,3 +588,5 @@ private fun SearchLoadingView() {
         RefreshIndicator(text = "正在搜索", size = 22.dp, strokeWidth = 2.dp)
     }
 }
+
+private data class SearchSource(val id: String, val displayName: String)

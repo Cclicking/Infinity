@@ -9,7 +9,7 @@ import java.io.File
 
 class LocalAudioProvider : ContentProvider() {
     internal companion object {
-        private const val AUTHORITY = "moe.megurine.music.localaudio"
+        private const val AUTHORITY = "com.click.infinity.localaudio"
 
         private val MIME_BY_EXT = mapOf(
             "mp3" to "audio/mpeg",

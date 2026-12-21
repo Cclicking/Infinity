@@ -4,6 +4,8 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.plugin.MusicFreePlatforms
 
 internal object SearchRepository {
+    private val native get() = StreamApi.searchSourceId() == moe.megurine.music.music.NATIVE_NETEASE
+
     suspend fun searchSongs(
         keyword: String,
         count: Int = 30,
@@ -11,6 +13,7 @@ internal object SearchRepository {
         onPartial: ((List<Song>) -> Unit)? = null,
     ): List<Song> {
         if (keyword.isBlank()) return emptyList()
+        if (native) return StreamApi.netease.catalog.search(keyword, (page - 1).coerceAtLeast(0)).take(count)
         val target = StreamPlugins.selectedSearchPlugin() ?: return emptyList()
         StreamPlugins.setActivePlugin(target.id)
         val result = SourceApi.songs(target, keyword, page).take(count)
@@ -19,6 +22,7 @@ internal object SearchRepository {
     }
 
     suspend fun searchArtists(keyword: String, limit: Int = 20): List<StreamApi.SearchArtist> {
+        if (native) return StreamApi.netease.catalog.artists(keyword).take(limit)
         val target = StreamPlugins.selectedSearchPlugin() ?: return emptyList()
         val platform = MusicFreePlatforms.normalize(target.name)
         if (MetadataApi.supports(platform)) {
@@ -48,6 +52,7 @@ internal object SearchRepository {
     }
 
     suspend fun searchAlbums(keyword: String, limit: Int = 20): List<StreamApi.SearchAlbum> {
+        if (native) return StreamApi.netease.catalog.albums(keyword).take(limit)
         val target = StreamPlugins.selectedSearchPlugin() ?: return emptyList()
         val platform = MusicFreePlatforms.normalize(target.name)
         val items = SourceApi.search(target, keyword, "album", 1).take(limit)
@@ -82,10 +87,13 @@ internal object SearchRepository {
     ): List<Song> {
         val word = keyword.trim()
         if (word.isBlank()) return emptyList()
+        val query = "${artistName.trim()} $word".trim()
+        if (pluginId == moe.megurine.music.music.NATIVE_NETEASE) {
+            return StreamApi.netease.catalog.search(query, 0).filter { artistName in it.artists }.take(limit)
+        }
         val target = StreamPlugins.resolvePlugin(pluginId) ?: return emptyList()
         val platform = MusicFreePlatforms.normalize(target.name)
         val names = SongMatcher.artistMatchNames(platform, artistName)
-        val query = "${artistName.trim()} $word".trim()
         val all = SourceApi.songs(target, query, 1).take(limit)
         val filtered = all.filter { SongMatcher.belongsToArtist(it.artistText, platform, names) }
         return filtered.ifEmpty { all }
@@ -99,10 +107,13 @@ internal object SearchRepository {
     ): List<StreamApi.SearchAlbum> {
         val word = keyword.trim()
         if (word.isBlank()) return emptyList()
+        val query = "${artistName.trim()} $word".trim()
+        if (pluginId == moe.megurine.music.music.NATIVE_NETEASE) {
+            return StreamApi.netease.catalog.albums(query).filter { it.artist == artistName }.take(limit)
+        }
         val target = StreamPlugins.resolvePlugin(pluginId) ?: return emptyList()
         val platform = MusicFreePlatforms.normalize(target.name)
         val names = SongMatcher.artistMatchNames(platform, artistName)
-        val query = "${artistName.trim()} $word".trim()
         val items = SourceApi.search(target, query, "album", 1).take(limit)
         val counts = if (platform == MusicFreePlatforms.QQ) {
             MetadataApi.qqAlbumCounts(query, limit)
@@ -131,13 +142,17 @@ internal object SearchRepository {
     }
 
     suspend fun platformOfPlugin(pluginId: String): String =
-        StreamPlugins.resolvePlugin(pluginId)?.let { MusicFreePlatforms.normalize(it.name) }.orEmpty()
+        if (pluginId == moe.megurine.music.music.NATIVE_NETEASE) "netease"
+        else StreamPlugins.resolvePlugin(pluginId)?.let { MusicFreePlatforms.normalize(it.name) }.orEmpty()
 
     suspend fun searchPlaylists(
         keyword: String,
         limit: Int = 30,
         offset: Int = 0,
     ): List<StreamApi.SearchPlaylist> {
+        if (native) return StreamApi.netease.catalog.searchLists(keyword, offset / 30).take(limit).map {
+            StreamApi.SearchPlaylist("ncm:list:${it.id}", it.name, it.creator, it.count, it.cover)
+        }
         val target = StreamPlugins.selectedSearchPlugin() ?: return emptyList()
         val page = offset / limit.coerceAtLeast(1) + 1
         return SourceApi.search(target, keyword, "sheet", page).take(limit).mapNotNull { item ->

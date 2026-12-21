@@ -124,9 +124,13 @@ import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.icon.symbol.SoundWave
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import moe.megurine.music.ui.theme.AppColors
 
 @Composable
 fun SourceSettingsScreen(
+    onOpenNetease: () -> Unit,
     onBack: () -> Unit,
     backdrop: LayerBackdrop,
 ) {
@@ -254,7 +258,7 @@ fun SourceSettingsScreen(
 
     DetailPage(
         title = "在线音源",
-        subtitle = "支持导入 MusicFree 音源",
+        subtitle = "原生音乐服务与 MusicFree 音源",
         onBack = onBack,
         backdrop = backdrop,
         header = {},
@@ -290,10 +294,16 @@ fun SourceSettingsScreen(
         },
     ) {
         item {
-            SmallTitle(
-                text = "已导入的音源",
-                modifier = Modifier.padding(top = 0.dp),
-            )
+            Column(Modifier.padding(horizontal = 12.dp)) {
+                SettingsSection {
+                    ArrowPreference(
+                        startAction = { SettingsBadge(AppColors.FavoriteHeartRed, MiuixIcons.Symbol.SoundWave) },
+                        title = "网易云服务",
+                        onClick = onOpenNetease,
+                    )
+                }
+            }
+            SmallTitle(text = "已导入的音源")
         }
         if (plugins.isEmpty()) {
             item {

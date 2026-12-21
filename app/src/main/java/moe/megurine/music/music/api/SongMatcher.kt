@@ -96,6 +96,14 @@ internal object SongMatcher {
     }
 
     suspend fun matchInPlugin(pluginId: String, song: Song): Song? {
+        if (pluginId == moe.megurine.music.music.NATIVE_NETEASE) {
+            if (song.isNeteaseNative) return song
+            val query = switchTitle(song)
+            val hits = StreamApi.netease.catalog.search("$query ${song.artistText}".trim(), 0)
+            return pickMatched(hits, query, song.artists, song.durationMs)?.takeIf {
+                song.artists.isEmpty() || SongText.shareArtist(it.artists, song.artists)
+            }
+        }
         MusicFreePluginStore.load()
         MusicFreeRuntime.prepare()
         val target = SourceApi.enabled(pluginId) ?: return null
@@ -163,6 +171,7 @@ internal object SongMatcher {
     }
 
     fun adoptSourceMetadata(song: Song, matched: Song): Song {
+        if (song.isNeteaseNative || matched.isNeteaseNative) return matched
         if (!song.isMusicFree) return song
         return song.copy(
             name = matched.name.ifBlank { song.name },

@@ -65,7 +65,15 @@ fun CommentsSheet(
         comments = emptyList()
         endReached = false
         page = 1
-        val result = appActions.stream.comments(target, 1)
+        val result = try {
+            appActions.stream.comments(target, 1)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            loading = false
+            state.empty(MiuixIcons.Symbol.Messages.toImageVector(), "评论加载失败，请稍后重试")
+            return@LaunchedEffect
+        }
         comments = result.comments
         page = 2
         endReached = result.endReached || comments.size >= MAX_COMMENTS
@@ -90,6 +98,10 @@ fun CommentsSheet(
             page += 1
             endReached = result.endReached || comments.size >= MAX_COMMENTS
             state.content()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            endReached = true
         } finally {
             loadingMore = false
         }

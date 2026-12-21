@@ -70,6 +70,8 @@ internal fun Modifier.cancelRefreshPush(fullHeightPx: Float): Modifier = layout 
 @Composable
 internal fun RadioModeCard(
     onOpen: () -> Unit,
+    personal: Boolean = false,
+    cover: String? = null,
     startPadding: Dp = 20.dp,
     endPadding: Dp = 20.dp,
 ) {
@@ -96,7 +98,11 @@ internal fun RadioModeCard(
                 onClick = onOpen,
             ),
     ) {
-        Image(
+        if (personal && !cover.isNullOrBlank()) {
+            NetCover(url = cover, modifier = Modifier.matchParentSize()
+                .blur(3.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded),
+                corner = 0.dp, maxSize = CoverSize.MEDIUM.decode)
+        } else Image(
             painter = painterResource(R.drawable.radio_mode_card_bg),
             contentDescription = null,
             modifier = Modifier.matchParentSize(),
@@ -107,12 +113,19 @@ internal fun RadioModeCard(
                 .matchParentSize()
                 .background(AppColors.White.copy(alpha = highlightAlpha)),
         )
+        if (personal) Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            listOf(AppColors.White.copy(alpha = 0f), androidx.compose.ui.graphics.Color.Black.copy(alpha = .56f)))))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(118.dp)
                 .padding(16.dp),
         ) {
-            Spacer(Modifier.height(42.dp))
+            Spacer(Modifier.height(30.dp))
+            if (personal) {
+                Spacer(Modifier.height(20.dp))
+                Text("私人 FM", fontWeight = FontWeight.Bold, color = AppColors.White, fontSize = 22.sp)
+            } else {
             Image(
                 painter = painterResource(R.drawable.ic_listen_moe_wordmark),
                 contentDescription = "LISTEN.moe",
@@ -121,9 +134,11 @@ internal fun RadioModeCard(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "不知道听什么？点击收听 LISTEN.moe 吧",
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = AppColors.RadioCardText.copy(alpha = 0.8f),
                 fontSize = 13.sp,
             )
+            }
         }
     }
 }

@@ -14,8 +14,8 @@ import moe.megurine.music.R
 
 internal class SuperIslandLyricService : Service() {
     companion object {
-        const val ACTION_PUBLISH = "moe.megurine.music.action.PUBLISH_SUPER_ISLAND_LYRIC"
-        const val ACTION_STOP = "moe.megurine.music.action.STOP_SUPER_ISLAND_LYRIC"
+        const val ACTION_PUBLISH = "com.click.infinity.action.PUBLISH_SUPER_ISLAND_LYRIC"
+        const val ACTION_STOP = "com.click.infinity.action.STOP_SUPER_ISLAND_LYRIC"
 
         @Volatile
         private var pendingNotification: Notification? = null

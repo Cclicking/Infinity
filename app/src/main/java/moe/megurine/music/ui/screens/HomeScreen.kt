@@ -11,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -178,7 +179,63 @@ fun HomeScreen(
     val cardColors = cardGlassColors()
     val pageScrollState = rememberLazyStaggeredGridState()
     val gridScrollState = rememberLazyGridState()
-
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var startingFm by remember { mutableStateOf(false) }
+    val revision by cloudRevision.collectAsStateWithLifecycle()
+    var daily by remember(revision) { mutableStateOf<Song?>(null) }
+    var fm by remember(revision) { mutableStateOf(emptyList<Song>()) }
+    var fmCover by remember(revision) { mutableStateOf<String?>(null) }
+    val catalog = moe.megurine.music.music.api.StreamApi.netease.catalog
+    LaunchedEffect(active, revision) {
+        if (!active) return@LaunchedEffect
+        launch { daily = runCatching { catalog.daily().firstOrNull() }.getOrNull() }
+        if (fm.isEmpty()) launch { fm = runCatching { catalog.fm() }.getOrDefault(emptyList()) }
+    }
+    val radioRow: @Composable () -> Unit = {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val width = (maxWidth - 56.dp).coerceAtMost(410.dp)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().overScrollHorizontal(),
+                contentPadding = PaddingValues(horizontal = cardPad),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item("fm") {
+                    Box(Modifier.width(width)) {
+                        RadioModeCard(
+                            startPadding = 0.dp, endPadding = 0.dp,
+                            personal = true, cover = fm.firstOrNull()?.cover ?: fmCover ?: daily?.cover ?: recommendSongs.firstOrNull()?.cover,
+                            onOpen = {
+                                if (!startingFm) {
+                                    startingFm = true
+                                    refreshScope.launch {
+                                        try {
+                                            val batch = fm.ifEmpty { catalog.fm() }
+                                            if (batch.isEmpty()) throw java.io.IOException()
+                                            moe.megurine.music.music.playback.PlaybackController.startPersonalFm(batch)
+                                            fmCover = batch.first().cover
+                                            fm = emptyList()
+                                        } catch (e: kotlinx.coroutines.CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            val reason = (e as? moe.megurine.music.music.service.netease.NeteaseError)?.reason
+                                            android.widget.Toast.makeText(context, reason ?: "私人 FM 加载失败", android.widget.Toast.LENGTH_SHORT).show()
+                                        } finally {
+                                            startingFm = false
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+                item("listen") {
+                    Box(Modifier.width(width)) {
+                        RadioModeCard(onOpen = onOpenRadio, startPadding = 0.dp, endPadding = 0.dp)
+                    }
+                }
+            }
+        }
+    }
     val emptyRecommendCard: @Composable () -> Unit = {
         Card(
             cornerRadius = 20.dp,
@@ -232,6 +289,17 @@ fun HomeScreen(
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item("ncm:daily") {
+                val first = daily
+                val card = (first ?: Song("ncm:daily", "", emptyList(), "", "", ""))
+                    .copy(name = "每日推荐", artists = listOf("网易云音乐"))
+                RecommendCard(song = card, active = active) {
+                    onOpenPlaylist(RankingItem("ncm:daily", "每日推荐", first?.cover.orEmpty()))
+                }
+            }
+            if (recommendSongs.isEmpty()) {
+                item("empty") { Box(Modifier.width(310.dp)) { emptyRecommendCard() } }
+            }
             itemsIndexed(recommendSongs, key = { _, s -> s.id }) { index, song ->
                 RecommendCard(
                     song = song,
@@ -308,12 +376,7 @@ fun HomeScreen(
                                 startPadding = titlePad,
                                 endPadding = titlePad,
                             )
-
-                            if (recommendSongs.isEmpty()) {
-                                emptyRecommendCard()
-                            } else {
-                                recommendRow()
-                            }
+                            recommendRow()
                         }
                     }
 
@@ -326,12 +389,7 @@ fun HomeScreen(
                                 startPadding = titlePad,
                                 endPadding = titlePad,
                             )
-
-                            RadioModeCard(
-                                onOpen = onOpenRadio,
-                                startPadding = cardPad,
-                                endPadding = cardPad,
-                            )
+                            radioRow()
                         }
                     }
 
@@ -400,30 +458,7 @@ fun HomeScreen(
                     startPadding = titlePad,
                     endPadding = titlePad,
                 )
-
-                AnimatedContent(
-                    targetState = recommendSongs.isEmpty(),
-                    transitionSpec = {
-                        (
-                            fadeIn(animationSpec = tween(260)) + slideInVertically(
-                                animationSpec = tween(260, easing = FastOutSlowInEasing),
-                            ) { h -> h / 10 }
-                            ).togetherWith(
-                            fadeOut(animationSpec = tween(170)),
-                        ).using(
-                            SizeTransform(clip = false) { _, _ ->
-                                tween(300, easing = FastOutSlowInEasing)
-                            },
-                        )
-                    },
-                    label = "recommendSection",
-                ) { empty ->
-                    if (empty) {
-                        emptyRecommendCard()
-                    } else {
-                        recommendRow()
-                    }
-                }
+                recommendRow()
                 }
                 }
 
@@ -436,12 +471,7 @@ fun HomeScreen(
                     startPadding = titlePad,
                     endPadding = titlePad,
                 )
-
-                RadioModeCard(
-                    onOpen = onOpenRadio,
-                    startPadding = cardPad,
-                    endPadding = cardPad,
-                )
+                radioRow()
                 }
                 }
 

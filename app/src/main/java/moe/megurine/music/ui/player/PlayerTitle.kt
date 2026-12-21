@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.megurine.music.music.service.netease.NeteaseCatalog
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -166,10 +168,11 @@ internal fun PlayerTitle(
             },
     ) {
         val sideInset = PlayerSpacing.ProgressSideInset
+        val actual = track.nativeId?.let { NeteaseCatalog.actual.collectAsStateWithLifecycle().value[it] }
         val header = PlayerTitleContent(
             key = trackTitleKey(track),
             title = track.title,
-            artist = track.artist,
+            artist = if (actual == null) track.artist else "${track.artist} · $actual",
             direction = direction,
         )
 

@@ -379,9 +379,9 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        private const val ACTION_CYCLE_MODE = "moe.megurine.music.CYCLE_MODE"
-        private const val ACTION_TOGGLE_FAVORITE = "moe.megurine.music.TOGGLE_FAVORITE"
-        private const val ACTION_CLOSE_APP = "moe.megurine.music.CLOSE_APP"
+        private const val ACTION_CYCLE_MODE = "com.click.infinity.CYCLE_MODE"
+        private const val ACTION_TOGGLE_FAVORITE = "com.click.infinity.TOGGLE_FAVORITE"
+        private const val ACTION_CLOSE_APP = "com.click.infinity.CLOSE_APP"
 
         private val RADIO_BLOCKED_COMMANDS = setOf(
             Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,

@@ -267,9 +267,10 @@ internal object ShareApi {
 
     fun link(song: Song): String? {
         if (song.isLocal || song.isCloud || song.isRadio || song.id.isBlank()) return null
-        if (!song.isMusicFree && !song.isAutoSource) return null
         val entry = StreamApi.entrySong(song)
-        val key = SongKey.of(song).toString()
+        if (entry.isNeteaseNative) return "https://music.163.com/song?id=${entry.lyricId}"
+        if (!entry.isMusicFree && !entry.isAutoSource) return null
+        val key = SongKey.of(entry).toString()
         cache[key]?.let { return it }
         val built = MetadataApi.shareLink(entry.platformKey, entry.id, entry.songMid) ?: return null
         if (cache.size > 512) cache.clear()

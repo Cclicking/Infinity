@@ -226,7 +226,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsBadge(badgeColor: Color, symbol: VariableSymbol) {
+internal fun SettingsBadge(badgeColor: Color, symbol: VariableSymbol) {
     val icon = remember(symbol) { symbol.toImageVector() }
     val dynamicColor = rememberDynamicColorEnabled()
 
@@ -326,7 +326,7 @@ internal fun qualityDropdownEntry(
     val selected = if (isDownload) musicSettings.downloadQuality else musicSettings.quality
     return remember(selected, isDownload) {
         DropdownEntry(
-            items = AudioQuality.entries.map { quality ->
+            items = AudioQuality.entries.filterNot { isDownload && it == AudioQuality.HI_RES }.map { quality ->
                 DropdownItem(
                     text = quality.label,
                     summary = quality.bitrateText,

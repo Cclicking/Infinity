@@ -20,9 +20,22 @@ object Downloader {
     }
 
     suspend fun download(context: Context, song: Song): Result = withContext(Dispatchers.IO) {
+        val entry = StreamApi.entrySong(song)
         val settings = MusicLibrary.settings.value
         val br = settings.downloadQuality.br
-        val info = StreamApi.resolveStream(song, br)
+        suspend fun address(force: Boolean): moe.megurine.music.music.StreamInfo? {
+            if (!entry.isNeteaseNative) return StreamApi.resolveStream(entry, br, force)
+            return moe.megurine.music.music.StreamInfo(StreamApi.netease.catalog.downloadUrl(entry, settings.downloadQuality))
+        }
+        val info = try {
+            address(false)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: moe.megurine.music.music.service.netease.NeteaseError) {
+            return@withContext Result.Failure(e.reason)
+        } catch (_: Exception) {
+            return@withContext Result.Failure("下载地址获取失败，请检查网络")
+        }
             ?: return@withContext Result.Failure("获取下载地址失败")
 
         val tempFile = File(context.cacheDir, "dl_${System.nanoTime()}.tmp")
@@ -31,7 +44,7 @@ object Downloader {
             val headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
             var code = HttpClient.downloadTo(info.url, tempFile, 15_000, 30_000, headers)
             if (code !in 200..299) {
-                val fresh = StreamApi.resolveStream(song, br, force = true)
+                val fresh = address(true)
                 if (fresh != null) {
                     code = HttpClient.downloadTo(fresh.url, tempFile, 15_000, 30_000, headers)
                 }
@@ -42,6 +55,8 @@ object Downloader {
             }
 
             val format = probeAudio(tempFile)
+            if (entry.isNeteaseNative && format == AudioFormat.OTHER)
+                return@withContext Result.Failure("网易云返回了不支持的音频格式")
             val isFlac = format == AudioFormat.FLAC
             val ext = if (isFlac) ".flac" else ".mp3"
             val mime = if (isFlac) "audio/flac" else "audio/mpeg"

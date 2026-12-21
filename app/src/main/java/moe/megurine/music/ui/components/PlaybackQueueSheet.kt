@@ -161,7 +161,7 @@ fun PlaybackQueueSheet(
     val listState = rememberLazyListState()
     val radioListStates = listOf(rememberLazyListState(), rememberLazyListState())
     val historyListState = rememberLazyListState()
-    val pagerState = rememberPagerState(pageCount = { 2 })
+    val pagerState = rememberPagerState(pageCount = { if (radioState.active) 2 else 3 })
     var selectedTab by remember { mutableIntStateOf(0) }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmClearHistory by remember { mutableStateOf(false) }
@@ -204,7 +204,7 @@ fun PlaybackQueueSheet(
         when {
             radioState.active -> {
                 val items = radioQueues.getOrNull(page).orEmpty()
-                val stateForPage = radioListStates[page]
+                val stateForPage = radioListStates[page.coerceIn(0, 1)]
                 when {
                     items.isEmpty() -> 0f
                     stateForPage.firstVisibleItemIndex > 0 -> Float.MAX_VALUE
@@ -230,6 +230,7 @@ fun PlaybackQueueSheet(
         else -> listOf(
             "列表 ${if (uiState.queue.isEmpty()) 0 else uiState.index + 1}/${uiState.queue.size}",
             "历史 ${history.size}",
+            "网易云",
         )
     }
 
@@ -253,7 +254,7 @@ fun PlaybackQueueSheet(
             )
         },
         endAction = {
-            if (!radioState.active) {
+            if (!radioState.active && selectedTab != 2) {
                 Row(
                     modifier = Modifier.padding(end = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -400,6 +401,35 @@ fun PlaybackQueueSheet(
                                     },
                                 )
                             }
+                        }
+                    }
+                }
+                page == 2 -> {
+                    var cloud by remember { mutableStateOf(emptyList<moe.megurine.music.music.Song>()) }
+                    var status by remember { mutableStateOf("正在读取网易云最近播放…") }
+                    LaunchedEffect(visible, selectedTab) {
+                        if (!visible || selectedTab != 2) return@LaunchedEffect
+                        try {
+                            cloud = moe.megurine.music.music.api.StreamApi.netease.catalog.recent()
+                            status = "暂无网易云播放记录"
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            cloud = emptyList()
+                            status = (e as? moe.megurine.music.music.service.netease.NeteaseError)?.reason
+                                ?: "暂时无法读取网易云记录"
+                        }
+                    }
+                    LazyColumn(Modifier.fillMaxWidth().padding(top = listTopPadding).height(listMaxHeight)) {
+                        item {
+                            Text(if (cloud.isEmpty()) status else "网易云最近播放 · ${cloud.size} 首",
+                                modifier = Modifier.padding(16.dp))
+                        }
+                        itemsIndexed(cloud) { index, song ->
+                            TrackRow(song = song, onMore = {}, showMoreButton = false, onClick = {
+                                appActions.playback.playSongs(cloud, index)
+                                onDismiss()
+                            })
                         }
                     }
                 }

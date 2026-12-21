@@ -8,6 +8,8 @@ import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.plugin.MusicFreeRuntime
 
+const val NATIVE_NETEASE = "native:netease"
+
 data class Song(
     val id: String,
     val name: String,
@@ -41,6 +43,7 @@ data class Song(
 
     val addedAtMs: Long = 0L,
 ) {
+    val isNeteaseNative: Boolean get() = source == NATIVE_NETEASE
     val isLocal: Boolean get() = localUri.isNotBlank()
     val isCloud: Boolean get() = source == WebDavApi.SOURCE
     val isRadio: Boolean get() = source == ListenMoeSong.SOURCE
@@ -51,6 +54,7 @@ data class Song(
         get() = !isLocal && !isCloud && !isRadio && id.isNotBlank()
 
     val platformKey: String get() = when {
+        isNeteaseNative -> "netease"
         isMusicFree -> MusicFreePlatforms.normalize(
             source.removePrefix("mf@").split("@").firstOrNull().orEmpty(),
         )
@@ -58,6 +62,7 @@ data class Song(
         else -> ""
     }
     val platformLabel: String get() = when {
+        isNeteaseNative -> "网易云音乐"
         isMusicFree -> MusicFreePlatforms.label(
             platformKey,
             MusicFreeRuntime.parseSource(source)?.second
@@ -160,6 +165,7 @@ enum class AudioQuality(val br: Int, val label: String, val bitrateText: String)
     HIGH(192, "高品", "192Kbps"),
     HIGHER(320, "极高", "320Kbps"),
     LOSSLESS(999, "无损", "FLAC"),
+    HI_RES(1999, "Hi-Res", "网易云音乐 · 高解析度"),
 }
 
 data class MusicSettings(
