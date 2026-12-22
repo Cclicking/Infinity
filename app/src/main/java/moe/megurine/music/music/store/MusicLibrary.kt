@@ -80,6 +80,7 @@ object MusicLibrary {
     private const val KEY_LIVE_LYRIC = "live_lyric"
     private const val KEY_LIVE_LYRIC_NOTIFICATION = "live_lyric_notification"
     private const val KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION = "live_lyric_notification_translation"
+    private const val KEY_MODERN_STANDBY = "modern_standby"
     private const val KEY_XIAOMI_SUPER_ISLAND_ENABLED = "xiaomi_super_island_enabled"
     private const val KEY_XIAOMI_SUPER_ISLAND_MODE = "xiaomi_super_island_mode"
     private const val KEY_XIAOMI_SUPER_ISLAND_COVER = "xiaomi_super_island_cover"
@@ -184,10 +185,10 @@ object MusicLibrary {
     fun init(context: Context) {
         appContext = context.applicationContext
         prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        WebDavApi.init(context)
         HomeRecommendStore.load()
 
         _settings.value = loadSettings()
+        WebDavApi.init(context)
         _defaultHomeTab.value = prefs.getInt(KEY_DEFAULT_HOME_TAB, 0).coerceIn(0, 3)
         _librarySort.value = loadLibrarySort()
 
@@ -319,7 +320,9 @@ object MusicLibrary {
         playerBackground = prefs.getString(KEY_PLAYER_BACKGROUND, "blur") ?: "blur",
         flowStyle = prefs.getString(KEY_FLOW_STYLE, "system") ?: "system",
         lyricFontSize = prefs.getFloat(KEY_LYRIC_FONT_SIZE, 24f).coerceIn(14f, 36f),
-        lyricFontWeight = prefs.getInt(KEY_LYRIC_FONT_WEIGHT, 500).coerceIn(300, 900),
+        lyricFontWeight = MusicSettings.normalizeLyricFontWeight(
+            prefs.getInt(KEY_LYRIC_FONT_WEIGHT, MusicSettings.LYRIC_FONT_WEIGHT_DEFAULT),
+        ),
         dropEmptyLyricLines = prefs.getBoolean(KEY_DROP_EMPTY_LYRIC_LINES, true),
         titleCentered = prefs.getBoolean(KEY_TITLE_CENTERED, true),
         showLyricsTranslation = prefs.getBoolean(KEY_LYRIC_TRANSLATION, true),
@@ -348,6 +351,7 @@ object MusicLibrary {
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
         liveLyricNotification = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION, false),
         liveLyricNotificationTranslation = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, false),
+        modernStandby = prefs.getBoolean(KEY_MODERN_STANDBY, false),
         xiaomiSuperIslandEnabled = prefs.getBoolean(KEY_XIAOMI_SUPER_ISLAND_ENABLED, false),
         xiaomiSuperIslandMode = prefs.getInt(KEY_XIAOMI_SUPER_ISLAND_MODE, 0).coerceIn(0, 2),
         xiaomiSuperIslandCover = prefs.getBoolean(KEY_XIAOMI_SUPER_ISLAND_COVER, false),
@@ -607,6 +611,11 @@ object MusicLibrary {
         prefs.edit().putBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, enabled).apply()
     }
 
+    fun setModernStandby(enabled: Boolean) {
+        _settings.value = _settings.value.copy(modernStandby = enabled)
+        prefs.edit().putBoolean(KEY_MODERN_STANDBY, enabled).apply()
+    }
+
     fun setXiaomiSuperIslandEnabled(enabled: Boolean) {
         _settings.value = _settings.value.copy(xiaomiSuperIslandEnabled = enabled)
         prefs.edit().putBoolean(KEY_XIAOMI_SUPER_ISLAND_ENABLED, enabled).apply()
@@ -671,7 +680,7 @@ object MusicLibrary {
     }
 
     fun setLyricFontWeight(weight: Int) {
-        val v = weight.coerceIn(300, 900)
+        val v = MusicSettings.normalizeLyricFontWeight(weight)
         _settings.value = _settings.value.copy(lyricFontWeight = v)
         prefs.edit().putInt(KEY_LYRIC_FONT_WEIGHT, v).apply()
     }
@@ -828,6 +837,7 @@ object MusicLibrary {
 
     fun setWebDavConfig(url: String, username: String, password: String) {
         val normalized = url.trim().trimEnd('/')
+        val previousUrl = _settings.value.webdavUrl
         _settings.value = _settings.value.copy(
             webdavUrl = normalized,
             webdavUsername = username.trim(),
@@ -838,6 +848,11 @@ object MusicLibrary {
             .putString(KEY_WEBDAV_USERNAME, username.trim())
             .putString(KEY_WEBDAV_PASSWORD, password)
             .apply()
+        if (normalized.isBlank()) {
+            WebDavApi.clearSongs()
+        } else if (normalized != previousUrl) {
+            initScope.launch { WebDavApi.refresh() }
+        }
     }
 
     fun setWebDavCacheWhileListening(enabled: Boolean) {

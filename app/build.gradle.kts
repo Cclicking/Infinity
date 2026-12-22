@@ -34,8 +34,8 @@ android {
         applicationId = "com.click.infinity"
         minSdk = 33
         targetSdk = 37
-        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 75
-        versionName = (findProperty("appVersionName") as String?) ?: "2.6.0"
+        versionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 80
+        versionName = (findProperty("appVersionName") as String?) ?: "2.7.0"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
