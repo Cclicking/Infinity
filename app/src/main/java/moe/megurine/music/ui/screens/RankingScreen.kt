@@ -1,4 +1,6 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.music.plugin.MusicFreePluginStore
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.megurine.music.music.store.CoverSize
-import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.store.NetCover
 import moe.megurine.music.ui.basic.chipBounce
 import moe.megurine.music.ui.basic.rememberChipBounce
@@ -61,15 +61,13 @@ fun RankingScreen(
     contentEndInset: Dp = 0.dp,
 ) {
     val appActions = LocalAppActions.current
+    val settings by appActions.library.settings.collectAsStateWithLifecycle()
     val plugins by MusicFreePluginStore.plugins.collectAsStateWithLifecycle()
-    val primaryId = remember(plugins) {
-        plugins.filter { it.enabled }.minByOrNull { it.order }?.id.orEmpty()
-    }
+    val source = if (settings.neteaseCharts) null else plugins.filter { it.enabled }.minByOrNull { it.order }?.id.orEmpty()
+    var items by remember(source) { mutableStateOf<List<RankingItem>>(emptyList()) }
+    var loading by remember(source) { mutableStateOf(true) }
 
-    var items by remember { mutableStateOf<List<RankingItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-
-    LaunchedEffect(primaryId, active) {
+    LaunchedEffect(active, source) {
         if (!active) return@LaunchedEffect
         loading = items.isEmpty()
         val boards = runCatching { appActions.stream.rankingBoards() }.getOrDefault(emptyList())

@@ -9,7 +9,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +62,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.sqrt
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
+import moe.megurine.music.R
+import moe.megurine.music.ui.components.InfinityLogo
 import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.api.UpdateCheckResult
 import moe.megurine.music.music.api.UpdateChecker
@@ -102,7 +104,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.Recording
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -177,7 +178,7 @@ fun CheckUpdateScreen(
             val uri = UpdateChecker.download(
                 context,
                 info.downloadUrl,
-                info.apkName.ifBlank { "Megurine-update.apk" },
+                "Infinity-${info.version}.apk",
             ) { progress = it }
             downloading = false
             if (uri == null) {
@@ -300,17 +301,15 @@ fun CheckUpdateScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
-                            contentDescription = null,
+                        InfinityLogo(
+                            color = scheme.onBackground,
                             modifier = Modifier
                                 .size(44.dp)
                                 .offset(y = 2.dp),
-                            tint = scheme.onBackground,
                         )
                         Spacer(Modifier.width(9.dp))
                         Text(
-                            text = "Megurine",
+                            text = stringResource(R.string.app_name),
                             fontSize = 36.sp,
                             fontWeight = FontWeight.Bold,
                             color = scheme.onBackground,
@@ -487,25 +486,15 @@ private fun UpdateCard(info: UpdateInfo) {
                     val iconModifier = Modifier
                         .size(112.dp)
                         .offset(x = -14.dp)
-                    if (advanced) {
-                        Image(
-                            imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
-                            contentDescription = null,
-                            modifier = iconModifier.then(
-                                cardMask(RoundedCornerShape(28.dp), logoBlend),
-                            ),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Recording.toImageVector(),
-                            contentDescription = null,
-                            modifier = iconModifier,
-                            tint = cardText,
-                        )
-                    }
+                    InfinityLogo(
+                        color = cardText,
+                        modifier = iconModifier.then(
+                            cardMask(RoundedCornerShape(28.dp), logoBlend),
+                        ),
+                    )
                     Spacer(Modifier.height(20.dp))
                     Text(
-                        text = "Megurine ${info.version}",
+                        text = "${stringResource(R.string.app_name)} ${info.version}",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = cardText,

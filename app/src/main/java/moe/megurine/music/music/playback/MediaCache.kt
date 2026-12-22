@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import moe.megurine.music.MegurineApp
 import moe.megurine.music.music.NATIVE_NETEASE
-import moe.megurine.music.music.service.netease.NeteaseService
+import moe.megurine.music.music.AudioQuality
 import moe.megurine.music.music.service.netease.neteaseQuality
 import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.api.WebDavApi
@@ -149,10 +149,8 @@ object MediaCache {
             val c = cache(context)
 
             c.removeResource(key)
-            if (key in c.keys) {
-                val normalized = cacheKeyOf(key)
-                if (normalized != key) c.removeResource(normalized)
-            }
+            val normalized = cacheKeyOf(key)
+            if (normalized != key) c.removeResource(normalized)
             if (key in c.keys || cacheKeyOf(key) in c.keys) {
                 val target = Uri.parse(key)
                 val id = target.getQueryParameter("id") ?: return@runCatching
@@ -199,7 +197,20 @@ object MediaCache {
     }
 
     private fun cacheKeyOf(uri: String): String =
-        runCatching { Uri.parse(uri).toString() }.getOrDefault(uri)
+        nativeCacheKey(Uri.parse(uri)) ?: uri
+
+    // Queue entries may predate a quality change. Pin the request and cache to the same quality.
+    private fun nativeCacheKey(uri: Uri): String? {
+        if (uri.host != "musicfree.local" || uri.getQueryParameter("source") != NATIVE_NETEASE) return null
+        val id = uri.getQueryParameter("id") ?: return null
+        return uri.buildUpon().clearQuery()
+            .appendQueryParameter("types", "url")
+            .appendQueryParameter("source", NATIVE_NETEASE)
+            .appendQueryParameter("id", id)
+            .appendQueryParameter("br", MusicLibrary.settings.value.quality.br.toString())
+            .appendQueryParameter("owner", StreamApi.netease.cacheOwner.toString())
+            .build().toString()
+    }
 
     fun markSuspect(context: Context, uri: String) {
         ensureContext(context)
@@ -268,7 +279,9 @@ object MediaCache {
                 return attach(upstreamFactory.createDataSource()).open(dataSpec)
             }
             val id = uri.getQueryParameter("id")
-            val br = uri.getQueryParameter("br")?.toIntOrNull() ?: 320
+            val request = dataSpec.key?.takeIf { uri.host == "musicfree.local" &&
+                uri.getQueryParameter("source") == NATIVE_NETEASE }?.let { Uri.parse(it) } ?: uri
+            val br = request.getQueryParameter("br")?.toIntOrNull() ?: 320
             val source = uri.getQueryParameter("source").orEmpty()
             if (id.isNullOrBlank()) {
                 return attach(upstreamFactory.createDataSource()).open(dataSpec)
@@ -426,8 +439,8 @@ object MediaCache {
                 WebDavApi.isCloudUrl(dataSpec.uri.toString())
 
             val suspect = MediaCache.isSuspect(context, dataSpec.uri.toString())
-            val native = host == "musicfree.local" && dataSpec.uri.getQueryParameter("source") == NATIVE_NETEASE
-            val factory = if (native || scheme == "file" || scheme == "content" || liveStream || offlineCloud || suspect) {
+            val nativeKey = nativeCacheKey(dataSpec.uri)
+            val factory = if (scheme == "file" || scheme == "content" || liveStream || offlineCloud || suspect) {
                 directFactory
             } else {
                 cachedFactory
@@ -435,7 +448,7 @@ object MediaCache {
             val ds = factory.createDataSource()
             transferListener?.let { ds.addTransferListener(it) }
             delegate = ds
-            val opened = ds.open(dataSpec)
+            val opened = ds.open(if (nativeKey == null) dataSpec else dataSpec.buildUpon().setKey(nativeKey).build())
 
             if (suspect) MediaCache.clearSuspect(context, dataSpec.uri.toString())
             return opened
@@ -476,7 +489,8 @@ object MediaCache {
     ): String? {
         if (source == NATIVE_NETEASE) {
             return try {
-                runBlocking { NeteaseService(MegurineApp.instance).catalog.stream(id, MusicLibrary.settings.value.quality.neteaseQuality).url }
+                val quality = AudioQuality.entries.first { it.br == br }
+                runBlocking { StreamApi.netease.catalog.stream(id, quality.neteaseQuality).url }
             } catch (e: IOException) {
                 throw e
             } catch (e: Exception) {

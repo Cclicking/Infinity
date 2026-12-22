@@ -342,7 +342,7 @@ fun SourceSettingsScreen(
                     )
                 }
                 AppTooltipIconButton(
-                    lines = listOf("音源列表支持拖拽排序，切换音源时将遵循该列表的排序，列表中的首个音源将作为歌单的数据源"),
+                    lines = listOf("拖拽可调整音源优先级。在网易云服务中关闭首页推荐歌单或榜单后，对应内容由首个已启用的音源提供。"),
                 )
             }
         },

@@ -890,9 +890,9 @@ fun OnlinePlaylistScreen(
                                 tint = scheme.onSurfaceVariantSummary,
                             )
                         }
-                    }
-                    if (playlistId.startsWith("ncm:list:")) {
-                        playlistId.removePrefix("ncm:list:").toLongOrNull()?.let { CloudSubscribe(it) }
+                        if (playlistId.startsWith("ncm:list:")) {
+                            playlistId.removePrefix("ncm:list:").toLongOrNull()?.let { CloudSubscribe(it) }
+                        }
                     }
                 }
             }

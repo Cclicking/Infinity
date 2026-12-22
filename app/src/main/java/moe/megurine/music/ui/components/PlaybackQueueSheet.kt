@@ -43,8 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -72,6 +74,7 @@ import moe.megurine.music.ui.effects.miuix.LocalAdvancedMaterialEnabled
 import moe.megurine.music.ui.effects.rememberContentFade
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
@@ -406,9 +409,10 @@ fun PlaybackQueueSheet(
                 }
                 page == 2 -> {
                     var cloud by remember { mutableStateOf(emptyList<moe.megurine.music.music.Song>()) }
-                    var status by remember { mutableStateOf("正在读取网易云最近播放…") }
+                    var status by remember { mutableStateOf<String?>(null) }
                     LaunchedEffect(visible, selectedTab) {
                         if (!visible || selectedTab != 2) return@LaunchedEffect
+                        status = null
                         try {
                             cloud = moe.megurine.music.music.api.StreamApi.netease.catalog.recent()
                             status = "暂无网易云播放记录"
@@ -420,16 +424,34 @@ fun PlaybackQueueSheet(
                                 ?: "暂时无法读取网易云记录"
                         }
                     }
-                    LazyColumn(Modifier.fillMaxWidth().padding(top = listTopPadding).height(listMaxHeight)) {
-                        item {
-                            Text(if (cloud.isEmpty()) status else "网易云最近播放 · ${cloud.size} 首",
-                                modifier = Modifier.padding(16.dp))
+                    val listModifier = Modifier.fillMaxWidth().padding(top = listTopPadding).height(listMaxHeight)
+                    if (cloud.isEmpty()) {
+                        Box(modifier = listModifier, contentAlignment = Alignment.Center) {
+                            val message = status
+                            if (message == null) {
+                                val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+                                InfiniteProgressIndicator(
+                                    color = if (isDark) Color.White else Color.Black,
+                                    size = 28.dp,
+                                )
+                            } else {
+                                Text(message, modifier = Modifier.padding(16.dp))
+                            }
                         }
-                        itemsIndexed(cloud) { index, song ->
-                            TrackRow(song = song, onMore = {}, showMoreButton = false, onClick = {
-                                appActions.playback.playSongs(cloud, index)
-                                onDismiss()
-                            })
+                    } else {
+                        LazyColumn(modifier = listModifier) {
+                            itemsIndexed(cloud) { index, song ->
+                                TrackRow(
+                                    song = song,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    onMore = {},
+                                    showMoreButton = false,
+                                    onClick = {
+                                        appActions.playback.playSongs(cloud, index)
+                                        onDismiss()
+                                    },
+                                )
+                            }
                         }
                     }
                 }

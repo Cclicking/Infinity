@@ -8,6 +8,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NeteaseCatalogTest {
+    @Test fun discoveryKeepsSourceOrderAndRoutesBothCoverFormatsToNativeLists() {
+        val items = discoveryItems(org.json.JSONArray("""[
+            {"id":5000000000,"name":" 热歌榜 ","coverImgUrl":"http://example.com/chart"},
+            {"id":"42","name":"推荐","picUrl":"https://example.com/list"},
+            {"id":5000000000,"name":"重复"},
+            {"id":0,"name":"无效"},
+            {"id":3,"name":" "},
+            null
+        ]"""))
+        assertEquals(listOf("ncm:list:5000000000", "ncm:list:42"), items.map { it.id })
+        assertEquals(listOf("热歌榜", "推荐"), items.map { it.name })
+        assertEquals(listOf("https://example.com/chart", "https://example.com/list"), items.map { it.cover })
+        assertTrue(discoveryItems(null).isEmpty())
+    }
+
     @Test fun creationAcceptsBothIdFormatsAndRejectsInvalidIds() {
         assertEquals(123L, createdPlaylistId(JSONObject("""{"id":123}""")))
         assertEquals(456L, createdPlaylistId(JSONObject("""{"id":0,"playlist":{"id":456}}""")))

@@ -104,7 +104,32 @@ internal fun parseComments(body: JSONObject, first: Boolean): moe.megurine.music
         endReached = recent.isEmpty() || !body.optBoolean("more"))
 }
 
+internal fun discoveryItems(rows: JSONArray?): List<StreamApi.RankingItem> =
+    rows?.objects().orEmpty().mapNotNull { row ->
+        val id = row.optLong("id").takeIf { it > 0 } ?: return@mapNotNull null
+        val name = row.optString("name").trim().ifBlank { return@mapNotNull null }
+        val cover = row.optString("coverImgUrl").ifBlank { row.optString("picUrl") }
+        StreamApi.RankingItem("ncm:list:$id", name, cover.replaceFirst("http://", "https://"))
+    }.distinctBy { it.id }
+
 internal class NeteaseCatalog(private val service: NeteaseService) : MusicCatalog {
+    suspend fun recommendations(loggedIn: Boolean): List<StreamApi.RankingItem> {
+        if (loggedIn) {
+            val personal = try {
+                discoveryItems(service.web("v1/discovery/recommend/resource", emptyMap()).optJSONArray("recommend"))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (personal.isNotEmpty()) return personal
+        }
+        val body = service.web("personalized/playlist", mapOf("limit" to 60, "total" to true, "n" to 1000))
+        return discoveryItems(body.optJSONArray("result"))
+    }
+
+    suspend fun charts() = discoveryItems(service.web("toplist", emptyMap()).optJSONArray("list"))
+
     suspend fun comments(song: Song, page: Int): moe.megurine.music.music.CommentPage {
         val id = song.lyricId.toLong()
         return parseComments(service.web("v1/resource/comments/R_SO_4_$id",

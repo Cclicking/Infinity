@@ -12,7 +12,9 @@ import moe.megurine.music.music.Playlist
 import moe.megurine.music.music.api.StreamApi
 import moe.megurine.music.music.service.netease.CloudList
 import moe.megurine.music.music.service.netease.NeteaseError
-import top.yukonga.miuix.kmp.basic.TextButton
+import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val cloudRevision = MutableStateFlow(0)
 
@@ -72,7 +74,7 @@ internal fun CloudSubscribe(id: Long) {
         }
     }
     val subscribed = saved ?: return
-    TextButton(text = if (subscribed) "取消云收藏" else "收藏到网易云", onClick = {
+    fun toggleSubscription() {
         if (!working) {
             working = true
             scope.launch {
@@ -89,5 +91,18 @@ internal fun CloudSubscribe(id: Long) {
                 }
             }
         }
-    })
+    }
+    IconButton(
+        onClick = ::toggleSubscription,
+        minHeight = 35.dp,
+        minWidth = 35.dp,
+        backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+    ) {
+        FavoriteHeartIcon(
+            liked = subscribed,
+            contentDescription = if (subscribed) "取消网易云歌单收藏" else "收藏歌单到网易云",
+            iconSize = 20.dp,
+            unselectedTint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+    }
 }

@@ -94,6 +94,8 @@ object MusicLibrary {
     private const val KEY_SHOW_SOURCE_TAGS = "show_source_tags"
     private const val KEY_FALLBACK_SOURCE = "fallback_source_on_failure"
     private const val KEY_SKIP_SHORT_PREVIEW = "skip_short_preview"
+    private const val KEY_NETEASE_HOME_PLAYLISTS = "netease_home_playlists"
+    private const val KEY_NETEASE_CHARTS = "netease_charts"
     private const val KEY_PLAYLIST_PREFERENCE_ENABLED = "playlist_preference_enabled"
     private const val KEY_PLAYLIST_PREFERENCES = "playlist_preferences"
     private const val KEY_DOWNLOAD_QUALITY = "download_quality"
@@ -365,6 +367,8 @@ object MusicLibrary {
         showSourceTags = prefs.getBoolean(KEY_SHOW_SOURCE_TAGS, true),
         fallbackSourceOnFailure = prefs.getBoolean(KEY_FALLBACK_SOURCE, true),
         skipShortPreview = prefs.getBoolean(KEY_SKIP_SHORT_PREVIEW, false),
+        neteaseHomePlaylists = prefs.getBoolean(KEY_NETEASE_HOME_PLAYLISTS, true),
+        neteaseCharts = prefs.getBoolean(KEY_NETEASE_CHARTS, true),
         playlistPreferenceEnabled = prefs.getBoolean(KEY_PLAYLIST_PREFERENCE_ENABLED, false),
         playlistPreferences = prefs.getString(KEY_PLAYLIST_PREFERENCES, null)
             ?.split('\n')
@@ -769,6 +773,16 @@ object MusicLibrary {
     fun setSkipShortPreview(enabled: Boolean) {
         _settings.value = _settings.value.copy(skipShortPreview = enabled)
         prefs.edit().putBoolean(KEY_SKIP_SHORT_PREVIEW, enabled).apply()
+    }
+
+    fun setNeteaseHomePlaylists(enabled: Boolean) {
+        _settings.value = _settings.value.copy(neteaseHomePlaylists = enabled)
+        prefs.edit().putBoolean(KEY_NETEASE_HOME_PLAYLISTS, enabled).apply()
+    }
+
+    fun setNeteaseCharts(enabled: Boolean) {
+        _settings.value = _settings.value.copy(neteaseCharts = enabled)
+        prefs.edit().putBoolean(KEY_NETEASE_CHARTS, enabled).apply()
     }
 
     fun setPlaylistPreferenceEnabled(enabled: Boolean) {

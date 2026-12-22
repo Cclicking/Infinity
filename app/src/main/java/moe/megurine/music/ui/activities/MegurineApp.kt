@@ -1296,7 +1296,7 @@ fun MegurineApp() {
                     searchExpanded = true
                 },
                                     onOpenLocalLibrary = { pushRoute(MusicRoute.ScanMusic()) },
-                                    onOpenCloudServers = { pushRoute(MusicRoute.CloudServerSettings()) },
+                                    onOpenNetease = { pushRoute(MusicRoute.NeteaseSettings()) },
                                     onOpenSettings = { pushRoute(MusicRoute.SettingsHome()) },
                                     onOpenSourceSettings = { pushRoute(MusicRoute.SourceSettings()) },
                                     topInset = pagePadding.calculateTopPadding(),

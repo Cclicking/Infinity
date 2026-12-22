@@ -231,6 +231,8 @@ data class MusicSettings(
 
     val fallbackSourceOnFailure: Boolean = true,
     val skipShortPreview: Boolean = false,
+    val neteaseHomePlaylists: Boolean = true,
+    val neteaseCharts: Boolean = true,
     val playlistPreferenceEnabled: Boolean = false,
     val playlistPreferences: List<String> = emptyList(),
     val downloadQuality: AudioQuality = AudioQuality.STANDARD,

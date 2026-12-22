@@ -1,4 +1,5 @@
 package moe.megurine.music.ui.screens
+import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.ui.actions.LocalAppActions
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -94,7 +95,7 @@ fun HomeScreen(
     onOpenRadio: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onOpenLocalLibrary: () -> Unit = {},
-    onOpenCloudServers: () -> Unit = {},
+    onOpenNetease: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenSourceSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -128,11 +129,16 @@ fun HomeScreen(
 
     val recommendRowState = rememberLazyListState()
 
-    var recommendBoards by remember { mutableStateOf<List<RankingItem>>(emptyList()) }
+    val revision by cloudRevision.collectAsStateWithLifecycle()
+    val plugins by MusicFreePluginStore.plugins.collectAsStateWithLifecycle()
+    val boardSource = if (settings.neteaseHomePlaylists) null else plugins.filter { it.enabled }.minByOrNull { it.order }?.id.orEmpty()
+    var recommendBoards by remember(revision, boardSource) { mutableStateOf<List<RankingItem>>(emptyList()) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(revision, boardSource) {
         val cached = runCatching { appActions.stream.cachedBoards() }.getOrDefault(emptyList())
         if (cached.isNotEmpty()) recommendBoards = cached.take(BoardCardCount)
+        val fresh = runCatching { appActions.stream.refreshBoards() }.getOrDefault(emptyList())
+        if (fresh.isNotEmpty()) recommendBoards = fresh.take(BoardCardCount)
     }
 
     fun refreshRecommend() {
@@ -181,18 +187,23 @@ fun HomeScreen(
     val gridScrollState = rememberLazyGridState()
     val context = androidx.compose.ui.platform.LocalContext.current
     var startingFm by remember { mutableStateOf(false) }
-    val revision by cloudRevision.collectAsStateWithLifecycle()
     var daily by remember(revision) { mutableStateOf<Song?>(null) }
     var fm by remember(revision) { mutableStateOf(emptyList<Song>()) }
     var fmCover by remember(revision) { mutableStateOf<String?>(null) }
-    val catalog = moe.megurine.music.music.api.StreamApi.netease.catalog
+    val netease = moe.megurine.music.music.api.StreamApi.netease
+    val catalog = netease.catalog
+    var loggedIn by remember(revision) { mutableStateOf(false) }
     LaunchedEffect(active, revision) {
         if (!active) return@LaunchedEffect
+        loggedIn = runCatching { netease.playlistOwner() != null }.getOrDefault(false)
+        if (!loggedIn) return@LaunchedEffect
         launch { daily = runCatching { catalog.daily().firstOrNull() }.getOrNull() }
         if (fm.isEmpty()) launch { fm = runCatching { catalog.fm() }.getOrDefault(emptyList()) }
     }
     val radioRow: @Composable () -> Unit = {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (!loggedIn) {
+            RadioModeCard(onOpen = onOpenRadio, startPadding = cardPad, endPadding = cardPad)
+        } else BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width = (maxWidth - 56.dp).coerceAtMost(410.dp)
             LazyRow(
                 modifier = Modifier.fillMaxWidth().overScrollHorizontal(),
@@ -252,11 +263,11 @@ fun HomeScreen(
                 title = "还没有推荐歌曲",
                 subtitle = "多听几首歌，我们会为你生成专属推荐",
 
-                actions = listOf(
+                actions = listOfNotNull(
                     CardInfoAction("添加 MusicFree 音源", onClick = onOpenSourceSettings),
                     CardInfoAction("搜索歌曲", onClick = onOpenSearch),
                     CardInfoAction("扫描本地歌曲", onClick = onOpenLocalLibrary),
-                    CardInfoAction("配置 WebDAV 服务器", onClick = onOpenCloudServers),
+                    if (!loggedIn) CardInfoAction("登录网易云账号", onClick = onOpenNetease) else null,
                     CardInfoAction("个性化应用设置", onClick = onOpenSettings),
                 ),
             )
@@ -289,7 +300,7 @@ fun HomeScreen(
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item("ncm:daily") {
+            if (loggedIn) item("ncm:daily") {
                 val first = daily
                 val card = (first ?: Song("ncm:daily", "", emptyList(), "", "", ""))
                     .copy(name = "每日推荐", artists = listOf("网易云音乐"))

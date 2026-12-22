@@ -209,6 +209,8 @@ interface LibraryActions {
     fun setPlaybackSpeed(speed: Float) = MusicLibrary.setPlaybackSpeed(speed)
     fun setPlayerBackground(mode: String) = MusicLibrary.setPlayerBackground(mode)
     fun setPlaylistCover(id: String, cover: String) = MusicLibrary.setPlaylistCover(id, cover)
+    fun setNeteaseHomePlaylists(enabled: Boolean) = MusicLibrary.setNeteaseHomePlaylists(enabled)
+    fun setNeteaseCharts(enabled: Boolean) = MusicLibrary.setNeteaseCharts(enabled)
     fun setPlaylistPreferenceEnabled(enabled: Boolean) = MusicLibrary.setPlaylistPreferenceEnabled(enabled)
     fun setProfileLayout(layout: List<ProfileSectionItem>) = MusicLibrary.setProfileLayout(layout)
     fun setPlaylistPreferences(values: List<String>) = MusicLibrary.setPlaylistPreferences(values)

@@ -29,6 +29,7 @@ internal class NeteaseService(context: Context) : NativeMusicService {
     override val catalog = NeteaseCatalog(this)
     private val store = SessionStore(context)
     private val prefs = context.getSharedPreferences("netease_device", Context.MODE_PRIVATE)
+    internal val cacheOwner: Long get() = prefs.getLong("owner", 0L)
     private val deviceId by lazy {
         prefs.getString("id", null) ?: UUID.randomUUID().toString().replace("-", "").also {
             prefs.edit().putString("id", it).apply()

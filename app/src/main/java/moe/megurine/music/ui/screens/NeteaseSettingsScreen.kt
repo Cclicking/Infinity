@@ -23,7 +23,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.megurine.music.ui.actions.LocalAppActions
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -42,6 +44,8 @@ private enum class AccountAction { Idle, Refresh, Login, Logout }
 
 @Composable
 internal fun NeteaseSettingsScreen(onBack: () -> Unit, backdrop: LayerBackdrop) {
+    val library = LocalAppActions.current.library
+    val settings by library.settings.collectAsStateWithLifecycle()
     val app = LocalContext.current.applicationContext
     val service = remember(app) { NeteaseService(app) }
     var action by remember { mutableStateOf(AccountAction.Refresh) }
@@ -125,7 +129,7 @@ internal fun NeteaseSettingsScreen(onBack: () -> Unit, backdrop: LayerBackdrop) 
         }
     }
     DetailPage(
-        title = "网易云账号",
+        title = "网易云服务",
         backdrop = backdrop,
         onBack = onBack,
         header = {},
@@ -150,14 +154,12 @@ internal fun NeteaseSettingsScreen(onBack: () -> Unit, backdrop: LayerBackdrop) 
                             }
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (account != null && account.avatar.startsWith("https://")) {
-                                    NetCover(url = account.avatar, modifier = Modifier.size(54.dp), corner = 27.dp, maxSize = 256)
-                                } else {
-                                    Box(Modifier.size(54.dp).background(MiuixTheme.colorScheme.secondaryContainer, CircleShape),
-                                        contentAlignment = Alignment.Center) {
-                                        Text("♫", fontSize = 25.sp, color = MiuixTheme.colorScheme.primary)
-                                    }
-                                }
+                                NetCover(
+                                    url = account?.avatar?.takeIf { it.startsWith("https://") },
+                                    modifier = Modifier.size(54.dp),
+                                    corner = 27.dp,
+                                    maxSize = 256,
+                                )
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(account?.nickname ?: when (session) {
@@ -193,6 +195,18 @@ internal fun NeteaseSettingsScreen(onBack: () -> Unit, backdrop: LayerBackdrop) 
                             if (message.isNotBlank()) Text(message, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
                     }
+                }
+                SettingsSection(title = "数据来源") {
+                    SwitchPreference(
+                        title = "首页推荐歌单",
+                        checked = settings.neteaseHomePlaylists,
+                        onCheckedChange = library::setNeteaseHomePlaylists,
+                    )
+                    SwitchPreference(
+                        title = "榜单",
+                        checked = settings.neteaseCharts,
+                        onCheckedChange = library::setNeteaseCharts,
+                    )
                 }
             }
         }

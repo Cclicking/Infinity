@@ -121,6 +121,7 @@ internal object RankingCache {
     private const val BOARD_CACHE_FILE = "recommend_boards.json"
     private const val BOARD_POOL_SIZE = 120
     private const val RANKING_CACHE_FILE = "ranking_boards.json"
+    private const val CHART_SOURCE = "ncm:charts"
     private const val RANKING_LIMIT = 50
 
     private val PreferenceTagAliases = mapOf(
@@ -181,22 +182,57 @@ internal object RankingCache {
         tabs
     }
 
-    suspend fun cachedBoards(): List<StreamApi.RankingItem> = withContext(Dispatchers.IO) {
-        StreamPlugins.primaryPlugin()?.let { target ->
-            boardPoolCache[target.id]?.let { return@withContext it }
-        }
-        boardPoolCache.snapshot().values.firstOrNull()?.let { return@withContext it }
-        readBoardCache().orEmpty()
+    suspend fun cachedBoards(): List<StreamApi.RankingItem> {
+        if (MusicLibrary.settings.value.neteaseHomePlaylists) return cachedNativeBoards()
+        val target = StreamPlugins.primaryPlugin() ?: return emptyList()
+        return boardPoolCache[target.id] ?: readBoardCache(target.id).orEmpty()
     }
 
     suspend fun refreshBoards(): List<StreamApi.RankingItem> = withContext(Dispatchers.IO) {
+        if (MusicLibrary.settings.value.neteaseHomePlaylists) return@withContext refreshNativeBoards()
         val target = StreamPlugins.primaryPlugin() ?: return@withContext emptyList()
         fetchBoardPool(target)
     }
 
+    private val boardLock = Mutex()
     private val rankingLock = Mutex()
 
+    private suspend fun loadOrEmpty(load: suspend () -> List<StreamApi.RankingItem>) = try {
+        load()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    private suspend fun cachedNativeBoards(): List<StreamApi.RankingItem> {
+        val owner = StreamApi.netease.playlistOwner() ?: 0L
+        return boardDiskCache.read()?.takeIf { it.sourceId == "ncm:home:$owner" }?.items.orEmpty()
+    }
+
+    private suspend fun refreshNativeBoards() = boardLock.withLock {
+        val service = StreamApi.netease
+        val owner = service.playlistOwner() ?: 0L
+        val items = service.catalog.recommendations(owner > 0).take(60)
+        if ((service.playlistOwner() ?: 0L) != owner) return@withLock emptyList()
+        if (items.isNotEmpty()) boardDiskCache.write(BoardCacheEntry("ncm:home:$owner", items, emptyMap()))
+        items
+    }
+
+    private suspend fun nativeCharts(): List<StreamApi.RankingItem> {
+        val items = loadOrEmpty { StreamApi.netease.catalog.charts() }
+        return if (items.isEmpty()) {
+            rankingDiskCache.read()?.takeIf { it.sourceId == CHART_SOURCE }?.items.orEmpty()
+        } else {
+            rankingDiskCache.write(RankingCacheEntry(CHART_SOURCE, items))
+            items
+        }
+    }
+
+
+
     suspend fun rankingBoards(): List<StreamApi.RankingItem> = withContext(Dispatchers.IO) {
+        if (MusicLibrary.settings.value.neteaseCharts) return@withContext rankingLock.withLock { nativeCharts() }
         val target = StreamPlugins.primaryPlugin() ?: return@withContext emptyList()
         rankingCache[target.id]?.let { return@withContext it.take(RANKING_LIMIT) }
         rankingLock.withLock {
@@ -286,8 +322,8 @@ internal object RankingCache {
         return picked
     }
 
-    private suspend fun readBoardCache(): List<StreamApi.RankingItem>? {
-        val entry = boardDiskCache.read() ?: return null
+    private suspend fun readBoardCache(sourceId: String): List<StreamApi.RankingItem>? {
+        val entry = boardDiskCache.read()?.takeIf { it.sourceId == sourceId } ?: return null
         val plugin = SourceApi.enabled(entry.sourceId)
         entry.sheetRaw.forEach { (sid, json) ->
             sheetRawCache[sid] = json
