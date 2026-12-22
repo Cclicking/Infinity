@@ -193,6 +193,10 @@ fun HomeScreen(
     val netease = moe.megurine.music.music.api.StreamApi.netease
     val catalog = netease.catalog
     var loggedIn by remember(revision) { mutableStateOf(false) }
+    LaunchedEffect(active, loggedIn) {
+        // LazyRow otherwise keeps the previous first song visible when daily is prepended.
+        if (active && loggedIn) recommendRowState.requestScrollToItem(0)
+    }
     LaunchedEffect(active, revision) {
         if (!active) return@LaunchedEffect
         loggedIn = runCatching { netease.playlistOwner() != null }.getOrDefault(false)
