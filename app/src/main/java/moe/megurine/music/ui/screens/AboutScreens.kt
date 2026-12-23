@@ -334,7 +334,7 @@ private fun rememberLogoBlend(): List<BlendColorEntry> {
 }
 
 @Composable
-private fun Modifier.aboutLogoTint(backdrop: LayerBackdrop): Modifier {
+internal fun Modifier.aboutLogoTint(backdrop: LayerBackdrop): Modifier {
     if (!LocalAdvancedMaterialEnabled.current) return this
     return textureBlur(
         backdrop = backdrop,

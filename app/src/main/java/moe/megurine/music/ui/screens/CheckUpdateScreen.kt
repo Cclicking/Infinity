@@ -47,10 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -87,13 +85,9 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.BlendColorEntry
-import top.yukonga.miuix.kmp.blur.BlurBlendMode
-import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
@@ -413,25 +407,8 @@ private fun UpdateCard(info: UpdateInfo) {
     val shape = RoundedCornerShape(18.dp)
 
     val cardText = if (isAppDarkTheme()) AppColors.White else scheme.onSurface
-    val advanced = LocalAdvancedMaterialEnabled.current
-    val cardBackdrop = rememberLayerBackdrop()
-    val logoBlend = rememberCardLogoBlend()
     var showNotes by remember { mutableStateOf(false) }
-
-    val cardMask: @Composable (RoundedCornerShape, List<BlendColorEntry>) -> Modifier =
-        { maskShape, blendColors ->
-            if (advanced) {
-                Modifier.textureBlur(
-                    backdrop = cardBackdrop,
-                    shape = maskShape,
-                    blurRadius = 150f,
-                    colors = BlurDefaults.blurColors(blendColors = blendColors),
-                    contentBlendMode = BlendMode.DstIn,
-                )
-            } else {
-                Modifier
-            }
-        }
+    val cardBackdrop = rememberLayerBackdrop()
 
     Box(
         modifier = Modifier
@@ -484,24 +461,19 @@ private fun UpdateCard(info: UpdateInfo) {
                         .padding(24.dp),
                 ) {
                     val iconModifier = Modifier
-                        .size(112.dp)
-                        .offset(x = -14.dp)
+                        .size(80.dp)
+                        .aboutLogoTint(cardBackdrop)
                     InfinityLogo(
                         color = cardText,
-                        modifier = iconModifier.then(
-                            cardMask(RoundedCornerShape(28.dp), logoBlend),
-                        ),
+                        modifier = iconModifier,
                     )
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(12.dp))
                     Text(
                         text = "${stringResource(R.string.app_name)} ${info.version}",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = cardText,
-
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(cardMask(RoundedCornerShape(16.dp), logoBlend)),
+                        modifier = Modifier.aboutLogoTint(cardBackdrop),
                     )
                     Spacer(Modifier.height(4.dp))
                     val releaseType = if (info.isPrerelease) "测试版" else "正式版"
@@ -584,26 +556,6 @@ private fun NotesButton(
             modifier = Modifier.size(28.dp),
             tint = tint,
         )
-    }
-}
-
-@Composable
-private fun rememberCardLogoBlend(): List<BlendColorEntry> {
-    val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    return remember(isDark) {
-        if (isDark) {
-            listOf(
-                BlendColorEntry(AppColors.BlendDodgeGray, BlurBlendMode.ColorDodge),
-                BlendColorEntry(AppColors.BlendLinearLightGray, BlurBlendMode.LinearLight),
-                BlendColorEntry(AppColors.BlendLabGreen, BlurBlendMode.Lab),
-            )
-        } else {
-            listOf(
-                BlendColorEntry(AppColors.BlendBurnGray, BlurBlendMode.ColorBurn),
-                BlendColorEntry(AppColors.BlendMidGray, BlurBlendMode.LinearLight),
-                BlendColorEntry(AppColors.BlendLabGreenSoft, BlurBlendMode.Lab),
-            )
-        }
     }
 }
 
