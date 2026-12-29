@@ -91,7 +91,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import moe.megurine.music.ui.theme.AppColors
 
-private const val CoverFadeSpecMs = 320
 private const val LyricContentDurationMs = 400
 private const val LyricContentOverlapMs = 100
 private const val LyricContentPhaseMs = (LyricContentDurationMs + LyricContentOverlapMs) / 2
@@ -245,7 +244,6 @@ private fun SwipeSwitchStage(
                     showTranslation = spec.showTranslation,
                     centered = spec.lyricCentered,
                     lyricInset = spec.lyricInset,
-                    bottomReserve = spec.lyricBottomReserve,
                     viewport = viewport,
                 ),
                 onDismiss = null,
@@ -434,7 +432,6 @@ internal fun PlayerLyricLayer(
                     onSeek = { state.seekTo(it) },
                     modifier = Modifier.fillMaxSize(),
                     horizontalInset = spec.lyricInset,
-                    bottomReserve = spec.bottomReserve,
                     viewportTopInset = spec.viewport.topInset,
                     viewportBottomInset = spec.viewport.lyricBottomInset ?: spec.viewport.bottomInset,
                     viewportCenterOffset = spec.viewport.centerOffset,

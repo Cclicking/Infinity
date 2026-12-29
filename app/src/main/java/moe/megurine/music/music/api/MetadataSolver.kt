@@ -1,4 +1,5 @@
 package moe.megurine.music.music.api
+import android.icu.text.Transliterator
 import androidx.compose.runtime.mutableStateMapOf
 import java.net.URI
 import java.text.SimpleDateFormat
@@ -12,6 +13,7 @@ import moe.megurine.music.music.Song
 import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePlugin
 import moe.megurine.music.music.store.CoverOverrideStore
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal object SongText {
@@ -28,7 +30,7 @@ internal object SongText {
     private val NETEASE_AMP = Regex("""(?<! )&(?! )""")
     private val NETEASE_AMP_WIDE = Regex("""(?<! )＆(?! )""")
 
-    private val COMMA_SPACE = Regex("""(?<!\s),(?=\s)""")
+    private val COMMA_SPACE = Regex("""(?<!\s)[,，](?=\s)""")
 
     private val SLASH = Regex("""[/／]""")
 
@@ -43,8 +45,12 @@ internal object SongText {
             MusicFreePlatforms.NETEASE -> text
                 .split(NETEASE_AMP)
                 .flatMap { it.split(NETEASE_AMP_WIDE) }
-            MusicFreePlatforms.QQ,
-            MusicFreePlatforms.KUWO -> text.split(COMMA_SPACE)
+                .flatMap { it.split(COMMA_SPACE) }
+            MusicFreePlatforms.QQ -> text.split(COMMA_SPACE)
+            MusicFreePlatforms.KUWO -> text
+                .split(NETEASE_AMP)
+                .flatMap { it.split(NETEASE_AMP_WIDE) }
+                .flatMap { it.split(COMMA_SPACE) }
             MusicFreePlatforms.KUGOU -> text.split(KUGOU_SEP)
             MusicFreePlatforms.MIGU,
             MusicFreePlatforms.QISHUI -> text.split(SLASH)
@@ -56,9 +62,52 @@ internal object SongText {
             .distinct()
     }
 
+    private val transliterator: Transliterator? = runCatching {
+        Transliterator.getInstance("Traditional-Simplified")
+    }.getOrNull()
+
+    private val JAPANESE = mapOf(
+        '沢' to '泽', '択' to '择', '訳' to '译', '駅' to '驿', '広' to '广', '拡' to '扩',
+        '鉱' to '矿', '辺' to '边', '変' to '变', '円' to '圆', '芸' to '艺', '児' to '儿',
+        '歳' to '岁', '桜' to '樱', '竜' to '龙', '黒' to '黑', '徳' to '德', '恵' to '惠',
+        '絵' to '绘', '穂' to '穗', '歩' to '步', '渉' to '涉', '焼' to '烧', '縁' to '缘',
+        '総' to '总', '蔵' to '藏', '臓' to '脏', '賛' to '赞', '摂' to '摄', '蛍' to '萤',
+        '仮' to '假', '価' to '价', '舗' to '铺', '穏' to '稳', '隠' to '隐', '楽' to '乐',
+        '薬' to '药', '様' to '样', '頼' to '赖', '瀬' to '濑', '渋' to '涩', '醸' to '酿',
+        '隣' to '邻', '塁' to '垒', '亜' to '亚', '悪' to '恶', '圧' to '压', '囲' to '围',
+        '稲' to '稻', '栄' to '荣', '営' to '营', '衛' to '卫', '駆' to '驱', '勲' to '勋',
+        '薫' to '薰', '掲' to '揭', '継' to '继', '慶' to '庆', '鶏' to '鸡', '撃' to '击',
+        '頚' to '颈', '県' to '县', '倹' to '俭', '剣' to '剑', '険' to '险', '圏' to '圈',
+        '検' to '检', '権' to '权', '顕' to '显', '験' to '验', '厳' to '严', '効' to '效',
+        '済' to '济', '砕' to '碎', '斎' to '斋', '剤' to '剂', '殺' to '杀', '雑' to '杂',
+        '桟' to '栈', '糸' to '丝', '歯' to '齿', '実' to '实', '釈' to '释', '収' to '收',
+        '従' to '从', '獣' to '兽', '縦' to '纵', '粛' to '肃', '処' to '处', '奨' to '奖',
+        '浄' to '净', '壌' to '壤', '譲' to '让', '醤' to '酱', '穣' to '穰', '錬' to '炼',
+        '顚' to '颠', '嚢' to '囊', '掴' to '掴', '栃' to '栃',
+    )
+
+    private val foldCache = ConcurrentHashMap<String, String>()
+
+    private fun normalizeHan(text: String): String {
+        if (text.isEmpty()) return text
+        foldCache[text]?.let { return it }
+        val base = transliterator?.let { engine ->
+            runCatching { synchronized(engine) { engine.transliterate(text) } }.getOrDefault(text)
+        } ?: text
+        val mapped = if (base.any { it in JAPANESE }) {
+            buildString(base.length) { for (ch in base) append(JAPANESE[ch] ?: ch) }
+        } else {
+            base
+        }
+        if (foldCache.size > 8192) foldCache.clear()
+        foldCache[text] = mapped
+        return mapped
+    }
+
     fun fold(raw: String): String {
-        val sb = StringBuilder(raw.length)
-        for (ch in raw) {
+        val normalized = normalizeHan(raw)
+        val sb = StringBuilder(normalized.length)
+        for (ch in normalized) {
             val c = if (ch.code in 0xFF01..0xFF5E) Char(ch.code - 0xFEE0) else ch
             if (c.isLetterOrDigit()) sb.append(c.lowercaseChar())
         }
@@ -67,18 +116,27 @@ internal object SongText {
 
     private val TRAILING_BRACKET = Regex("""[\s\u3000\u00A0]*[（(\[【]([^（()）\[【\]】]*)[）)\]】][\s\u3000\u00A0]*$""")
     private val CJK_TEXT = Regex("""[\u4e00-\u9fff]""")
+    private val BRACKETED = Regex("""[（(【\[].*?[）)】\]]""")
+    private val SPACES = Regex("""\s+""")
+    private val IGNORED_TRAILING_BRACKETS = setOf("cover")
+
+    private fun isIgnoredTrailingBracket(content: String): Boolean =
+        CJK_TEXT.containsMatchIn(content) || fold(content) in IGNORED_TRAILING_BRACKETS
 
     fun stripTrailingChineseBrackets(raw: String): String {
         var text = raw.trim()
         while (true) {
             val match = TRAILING_BRACKET.find(text) ?: break
-            if (!CJK_TEXT.containsMatchIn(match.groupValues[1])) break
+            if (!isIgnoredTrailingBracket(match.groupValues[1])) break
             val next = text.substring(0, match.range.first).trim()
             if (next.isEmpty()) break
             text = next
         }
         return text
     }
+
+    fun stripBrackets(raw: String): String =
+        raw.replace(BRACKETED, " ").replace(SPACES, " ").trim().ifBlank { raw.trim() }
 
     fun sameTitle(left: String, right: String): Boolean {
         val a = fold(left)
@@ -143,7 +201,6 @@ internal object CoverUrls {
 internal object CoverResolver {
     const val THUMB = 150
     const val DETAIL = 1200
-    const val DOWNLOAD = 1200
 
     private val QQ_SIZES = intArrayOf(150, 300, 500, 800, 1200)
 
@@ -282,10 +339,13 @@ internal object ShareApi {
 }
 
 internal object SourceArtist {
+    private const val OFFICIAL_SONG_PAGE_SIZE = 30
+
     private class Handle(val id: String, val mid: String, val name: String)
 
     private val handles = ConcurrentHashMap<String, Handle>()
     private val artistItems = ConcurrentHashMap<String, JSONObject>()
+    private val officialArtists = ConcurrentHashMap.newKeySet<String>()
 
     private fun platformOf(plugin: MusicFreePlugin): String =
         MusicFreePlatforms.normalize(plugin.name)
@@ -321,8 +381,7 @@ internal object SourceArtist {
         val clean = name.trim()
         if (clean.isBlank()) return null
         cachedItem(plugin.id, "", clean)?.let { return it }
-        val hits = runCatching { SourceApi.search(plugin, clean, "artist", 1) }
-            .getOrDefault(emptyList())
+        val hits = SourceApi.search(plugin, clean, "artist", 1)
             .filter {
                 val hitName = SourceApi.textOf(it, "name", "title")
                 SourceApi.textOf(it, "id").isNotBlank() &&
@@ -376,9 +435,7 @@ internal object SourceArtist {
         var play = handle ?: return@withContext null
 
         if (item == null && name.isNotBlank()) {
-            item = runCatching { resolvePluginArtist(target, name) }.getOrNull()
-                ?: runCatching { resolvePluginArtist(target, artistStem(name)) }.getOrNull()
-                ?: item
+            item = resolvePluginArtist(target, name) ?: resolvePluginArtist(target, artistStem(name)) ?: item
         }
 
         rememberHandle(target.id, play)
@@ -453,16 +510,7 @@ internal object SourceArtist {
     }
 
     private fun payload(handle: Handle, meta: JSONObject?, platform: String): JSONObject {
-        val out = JSONObject()
-        if (meta != null) {
-            val keys = meta.names()
-            if (keys != null) {
-                for (i in 0 until keys.length()) {
-                    val key = keys.optString(i)
-                    if (key.isNotBlank()) out.put(key, meta.opt(key))
-                }
-            }
-        }
+        val out = SourceApi.copyInto(meta, JSONObject())
         out.put("id", handle.id)
         if (SourceApi.textOf(out, "artistId").isBlank()) out.put("artistId", handle.id)
         if (handle.mid.isNotBlank()) {
@@ -498,19 +546,150 @@ internal object SourceArtist {
         out.put(key, JSONObject().put(platform, inner))
     }
 
+    private suspend fun pluginWorks(
+        plugin: MusicFreePlugin,
+        payload: JSONObject,
+        page: Int,
+        type: String,
+    ): Pair<List<Song>, Boolean> {
+        val root = SourceApi.call(plugin, "getArtistWorks", payload, page, type)
+            ?: return emptyList<Song>() to false
+        val list = root.optJSONArray("data") ?: return emptyList<Song>() to false
+        val songs = (0 until list.length()).mapNotNull { i ->
+            list.optJSONObject(i)?.let { SourceApi.songFrom(it, plugin) }
+        }.distinctBy { it.id }
+        return songs to !root.optBoolean("isEnd", false)
+    }
+
+    private fun hasCompleteInfo(song: Song): Boolean =
+        song.name.isNotBlank() && song.name != "未知歌曲" &&
+            song.artists.isNotEmpty() &&
+            song.artists.none { it.isBlank() || it == "未知艺术家" } &&
+            song.album.isNotBlank() &&
+            song.cover.isNotBlank() &&
+            song.durationMs > 0L
+
+    private fun officialItem(
+        platform: String,
+        song: MetadataApi.ArtistSong,
+        artistId: String,
+        artistMid: String,
+    ): JSONObject {
+        val raw = song.raw
+        fun rawText(vararg keys: String) = raw?.let { SourceApi.textOf(it, *keys) }.orEmpty()
+        val item = JSONObject()
+            .put("id", "${platform}_${song.id}")
+            .put("platform", platform)
+            .put("title", song.title)
+            .put("artist", song.artist)
+            .put("album", song.album)
+            .apply {
+                if (song.durationMs > 0L) put("duration", song.durationMs / 1000L)
+                putText("artwork", song.cover)
+                putText("coverImg", song.cover)
+                putText("albumId", song.albumId)
+                putText("albumMid", song.albumMid)
+                putText("albumMID", song.albumMid)
+                putText("artistId", artistId)
+                putText("singerMID", artistMid)
+                putText("artistMid", artistMid)
+            }
+        val src = when (platform) {
+            MusicFreePlatforms.QQ -> {
+                item.put("songmid", song.id).put("mid", song.id)
+                JSONObject().put("mid", song.id).put("songmid", song.id)
+            }
+            MusicFreePlatforms.NETEASE -> JSONObject().put("id", song.id)
+            MusicFreePlatforms.KUWO -> JSONObject().put("rid", song.id)
+                .apply { putText("N_MINFO", rawText("N_MINFO")) }
+            MusicFreePlatforms.KUGOU -> {
+                val hash = song.id.uppercase()
+                val hash320 = rawText("320hash").uppercase()
+                val hashSq = rawText("sqhash").uppercase()
+                val hashHigh = rawText("hash_high").uppercase()
+                val mvHash = rawText("mvhash").uppercase()
+                val size128 = raw?.optLong("filesize", 0L) ?: 0L
+                val size320 = raw?.optLong("320filesize", 0L) ?: 0L
+                val sizeSq = raw?.optLong("sqfilesize", 0L) ?: 0L
+                val sizeHigh = raw?.optLong("filesize_high", 0L) ?: 0L
+                val mixId = rawText("album_audio_id").ifBlank { rawText("audio_id") }
+                if (mvHash.isNotBlank()) item.put("mvHash", mvHash).put("mv", mvHash)
+                val qualities = JSONObject()
+                fun quality(key: String, size: Long, h: String, bitrate: Int = 0) {
+                    if (size <= 0L || h.isBlank()) return
+                    val q = JSONObject().put("size", size).put("hash", h)
+                    if (bitrate > 0) q.put("bitrate", bitrate)
+                    qualities.put(key, q)
+                }
+                quality("128k", size128, hash, 128)
+                quality("320k", size320, hash320, 320)
+                quality("flac", sizeSq, hashSq)
+                quality("hires", sizeHigh, hashHigh)
+                if (qualities.length() > 0) item.put("qualities", qualities)
+                JSONObject().put("hash", hash).put("alias", "").apply {
+                    putText("hash320", hash320)
+                    putText("hashSq", hashSq)
+                    putText("mixsongid", mixId)
+                    putText("mvHash", mvHash)
+                    if (size128 > 0L) put("size128", size128)
+                    if (size320 > 0L) put("size320", size320)
+                    if (sizeSq > 0L) put("sizeSq", sizeSq)
+                }
+            }
+            MusicFreePlatforms.MIGU -> JSONObject().put("contentId", song.id).apply {
+                putText("copyrightId", rawText("copyrightId"))
+                putText("lyricUrl", rawText("lrcUrl", "lyricUrl"))
+                putText("mrcUrl", rawText("mrcUrl"))
+            }
+            else -> return item
+        }
+        item.put("_src", JSONObject().put(platform, src))
+        item.put("_srcOrder", JSONArray().put(platform))
+        return item
+    }
+
+    private suspend fun officialWorks(
+        plugin: MusicFreePlugin,
+        platform: String,
+        artistId: String,
+        artistMid: String,
+        artistName: String,
+        page: Int,
+    ): Pair<List<Song>, Boolean> {
+        val (items, more) = MetadataApi.artistSongs(
+            platform, artistId, artistMid, artistName, page, OFFICIAL_SONG_PAGE_SIZE,
+        )
+        val songs = items.mapNotNull { song ->
+            SourceApi.songFrom(officialItem(platform, song, artistId, artistMid), plugin)
+        }.distinctBy { it.id }
+        return songs to (more && songs.isNotEmpty())
+    }
+
     private suspend fun works(
         plugin: MusicFreePlugin,
         payload: JSONObject,
         page: Int,
         type: String,
     ): Pair<List<Song>, Boolean> {
-        val root = runCatching { SourceApi.call(plugin, "getArtistWorks", payload, page, type) }
-            .getOrNull() ?: return emptyList<Song>() to false
-        val list = root.optJSONArray("data") ?: return emptyList<Song>() to false
-        val songs = (0 until list.length()).mapNotNull { i ->
-            list.optJSONObject(i)?.let { SourceApi.songFrom(it, plugin) }
-        }.distinctBy { it.id }
-        return songs to !root.optBoolean("isEnd", false)
+        val platform = platformOf(plugin)
+        if (type != "music" || !MetadataApi.supports(platform)) {
+            return pluginWorks(plugin, payload, page, type)
+        }
+        val artistId = SourceApi.textOf(payload, "artistId", "id").substringAfterLast("~").trim()
+        val artistMid = SourceApi.textOf(payload, "singerMID", "artistMid", "mid").substringAfterLast("~").trim()
+        val artistName = SourceApi.textOf(payload, "name", "title").trim()
+        val key = "${plugin.id}\u0001$platform\u0001${artistId.ifBlank { artistName.lowercase() }}"
+        if (key in officialArtists) {
+            val official = officialWorks(plugin, platform, artistId, artistMid, artistName, page)
+            if (official.first.isNotEmpty()) return official
+            officialArtists.remove(key)
+        }
+        val (songs, more) = pluginWorks(plugin, payload, page, type)
+        if (songs.isNotEmpty() && songs.all(::hasCompleteInfo)) return songs to more
+        val official = officialWorks(plugin, platform, artistId, artistMid, artistName, page)
+        if (official.first.isEmpty()) return songs to more
+        officialArtists.add(key)
+        return official
     }
 
     suspend fun songs(
@@ -542,16 +721,14 @@ internal object SourceArtist {
         val platform = MusicFreePlatforms.normalize(target.name)
         val handle = handleFor(target.id, artistId, artistName)
             ?: Handle(artistId, "", artistName)
-        val countJob = async(Dispatchers.IO) { runCatching { albumSongCounts(platform, handle) }.getOrDefault(emptyMap()) }
-        val root = runCatching {
-            SourceApi.call(
-                target,
-                "getArtistWorks",
-                payload(handle, cachedItem(target.id, artistId, artistName), platform),
-                page.coerceAtLeast(1),
-                "album",
-            )
-        }.getOrNull() ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
+        val countJob = async(Dispatchers.IO) { albumSongCounts(platform, handle) }
+        val root = SourceApi.call(
+            target,
+            "getArtistWorks",
+            payload(handle, cachedItem(target.id, artistId, artistName), platform),
+            page.coerceAtLeast(1),
+            "album",
+        ) ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
         val list = root.optJSONArray("data") ?: return@withContext emptyList<StreamApi.ArtistAlbum>() to false
         val counts = countJob.await()
         val albums = (0 until list.length()).mapNotNull { i ->
@@ -563,15 +740,8 @@ internal object SourceArtist {
             val created = epochMillis(SourceApi.textOf(album, "createAt"))
             SourceAlbum.rememberItem(target.id, id, album)
             val artwork = SourceApi.textOf(album, "artwork", "coverImg")
-            val cover = CoverUrls.fromSource(
-                artwork.ifBlank {
-                    if (platform == MusicFreePlatforms.QQ && mid.isNotBlank()) {
-                        "https://y.gtimg.cn/music/photo_new/T002R1200x1200M000$mid.jpg"
-                    } else {
-                        ""
-                    }
-                },
-            )
+            val fallbackCover = if (platform == MusicFreePlatforms.QQ) MetadataApi.qqAlbumCover(mid) else ""
+            val cover = CoverUrls.fromSource(artwork.ifBlank { fallbackCover })
             StreamApi.ArtistAlbum(
                 id = id,
                 name = name,
@@ -597,13 +767,15 @@ internal object SourceArtist {
             else -> emptyMap()
         }
 
-    suspend fun avatar(name: String, artistId: String = "", pluginId: String = ""): String {        val entry = info(artistId, name, pluginId) ?: return ""
+    suspend fun avatar(name: String, artistId: String = "", pluginId: String = ""): String {
+        val entry = info(artistId, name, pluginId) ?: return ""
         return entry.avatar
     }
 
     fun clear() {
         handles.clear()
         artistItems.clear()
+        officialArtists.clear()
     }
 }
 
@@ -626,34 +798,14 @@ internal object SourceAlbum {
     private fun cachedMeta(pluginId: String, albumId: String): JSONObject? =
         metas["$pluginId\u0001$albumId"]
 
-    private fun textOf(item: JSONObject?, vararg keys: String): String {
-        if (item == null) return ""
-        for (key in keys) {
-            when (val value = item.opt(key)) {
-                is String -> if (value.isNotBlank()) return value
-                is Number -> return value.toString()
-            }
-        }
-        return ""
-    }
-
     private fun isUsableOfficialAlbum(item: JSONObject?): Boolean {
         if (item == null) return false
         if (isSongLike(item)) return false
-        return textOf(item, "title", "name", "artist", "artwork", "coverImg", "description").isNotBlank()
+        return SourceApi.textOf(item, "title", "name", "artist", "artwork", "coverImg", "description").isNotBlank()
     }
 
     fun payload(meta: JSONObject?, albumId: String, albumMid: String, platform: String = ""): JSONObject {
-        val out = JSONObject()
-        if (meta != null) {
-            val keys = meta.names()
-            if (keys != null) {
-                for (i in 0 until keys.length()) {
-                    val key = keys.optString(i)
-                    if (key.isNotBlank()) out.put(key, meta.opt(key))
-                }
-            }
-        }
+        val out = SourceApi.copyInto(meta, JSONObject())
         val numericId = albumId.ifBlank { albumMid }
         out.put("id", numericId)
         if (albumId.isNotBlank()) out.put("albumId", albumId)
@@ -728,8 +880,7 @@ internal object SourceAlbum {
         val keywords = if (artistName.isBlank()) listOf(name) else listOf("$name $artistName", name)
         val artists = SongText.splitArtists(artistName, platform)
         for (keyword in keywords) {
-            val hits = runCatching { SourceApi.search(plugin, keyword, "album", 1) }
-                .getOrDefault(emptyList())
+            val hits = SourceApi.search(plugin, keyword, "album", 1)
             val same = hits.filter {
                 SourceApi.textOf(it, "id").isNotBlank() &&
                     SongText.sameTitle(SourceApi.textOf(it, "title", "name"), name)
@@ -757,8 +908,7 @@ internal object SourceAlbum {
     ): List<Song> {
         val keywords = if (artistName.isBlank()) listOf(albumName) else listOf("$albumName $artistName", albumName)
         for (keyword in keywords) {
-            val hits = runCatching { SourceApi.search(plugin, keyword, "music", 1) }
-                .getOrDefault(emptyList())
+            val hits = SourceApi.search(plugin, keyword, "music", 1)
             val out = hits.mapNotNull { item ->
                 if (!SongText.sameTitle(SourceApi.textOf(item, "album"), albumName)) return@mapNotNull null
                 SourceApi.songFrom(item, plugin)
@@ -781,7 +931,7 @@ internal object SourceAlbum {
         var mid = albumMid
         var meta = cachedMetaFor(target.id, id, mid)
         if (meta != null && mid.isBlank()) {
-            mid = textOf(meta, "albumMID", "albumMid", "albummid")
+            mid = SourceApi.textOf(meta, "albumMID", "albumMid", "albummid")
         }
         val missingId = id.isBlank() && mid.isBlank()
         if (albumName.isNotBlank() &&
@@ -808,8 +958,7 @@ internal object SourceAlbum {
         if (id.isNotBlank() || mid.isNotBlank()) {
             val payload = payload(meta, id, mid, platform)
             for (page in 1..8) {
-                val root = runCatching { SourceApi.call(target, "getAlbumInfo", payload, page) }
-                    .getOrNull() ?: break
+                val root = SourceApi.call(target, "getAlbumInfo", payload, page) ?: break
                 if (official == null) {
                     val albumItem = root.optJSONObject("albumItem")
                     if (isUsableOfficialAlbum(albumItem)) official = albumItem
@@ -822,7 +971,7 @@ internal object SourceAlbum {
             }
         }
         if (official != null) {
-            val officialId = textOf(official, "id")
+            val officialId = SourceApi.textOf(official, "id")
             val keys = listOf(rawId, rawMid, officialId, officialId.substringAfterLast("~"))
                 .map { it.trim() }
                 .filter { it.isNotBlank() }
@@ -836,12 +985,10 @@ internal object SourceAlbum {
         if (distinct.isEmpty() && official == null && meta == null) return@withContext null
 
         val created = epochMillis(
-            textOf(official, "createAt", "publishTime", "pubTime", "date")
-                .ifBlank { textOf(meta, "createAt", "publishTime", "pubTime", "date") },
+            SourceApi.firstText(official, meta, "createAt", "publishTime", "pubTime", "date"),
         )
         if (platform == MusicFreePlatforms.MIGU && distinct.any { it.durationMs <= 0L }) {
-            val durations = runCatching { MetadataApi.miguAlbumDurations(rawId) }
-                .getOrDefault(emptyMap())
+            val durations = MetadataApi.miguAlbumDurations(rawId)
             if (durations.isNotEmpty()) {
                 distinct = distinct.map { song ->
                     val filled = durations[song.id] ?: 0L
@@ -853,24 +1000,18 @@ internal object SourceAlbum {
                 }
             }
         }
-        val officialCover = CoverUrls.fromSource(textOf(official, "artwork", "coverImg"))
-        val metaCover = CoverUrls.fromSource(textOf(meta, "artwork", "coverImg"))
-        val sourceCover = officialCover.ifBlank { metaCover }
+        val sourceCover = CoverUrls.fromSource(SourceApi.firstText(official, meta, "artwork", "coverImg"))
         val officialCoverJob = if (sourceCover.isBlank()) {
-            async(Dispatchers.IO) {
-                runCatching { MetadataApi.albumCover(platform, rawId, rawMid) }.getOrDefault("")
-            }
+            async(Dispatchers.IO) { MetadataApi.albumCover(platform, rawId, rawMid) }
         } else null
         val songCover = distinct.asSequence().map { it.cover }.firstOrNull { it.isNotBlank() }.orEmpty()
         val cover = sourceCover.ifBlank { officialCoverJob?.await().orEmpty() }.ifBlank { songCover }
 
         StreamApi.AlbumInfo(
             id = rawId.ifBlank { rawMid },
-            name = textOf(official, "title", "name", "albumName")
-                .ifBlank { textOf(meta, "title", "name", "albumName") },
+            name = SourceApi.firstText(official, meta, "title", "name", "albumName"),
             cover = cover,
-            artist = textOf(official, "artist", "singer", "author")
-                .ifBlank { textOf(meta, "artist", "singer", "author") }
+            artist = SourceApi.firstText(official, meta, "artist", "singer", "author")
                 .ifBlank { albumArtistFallback(distinct) },
             publishDate = if (created > 0L) {
                 SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(Date(created))
@@ -878,8 +1019,7 @@ internal object SourceAlbum {
                 ""
             },
             songs = distinct,
-            description = textOf(official, "description", "intro", "desc")
-                .ifBlank { textOf(meta, "description", "intro", "desc") },
+            description = SourceApi.firstText(official, meta, "description", "intro", "desc"),
         )
     }
 }

@@ -52,16 +52,15 @@ interface StreamActions {
     fun invalidateAutoOrder() = StreamApi.invalidateAutoOrder()
     fun lyricTag(song: Song) = StreamApi.lyricTag(song)
     suspend fun matchInPlugin(pluginId: String, song: Song) = StreamApi.matchInPlugin(pluginId, song)
-    fun needsSourceRematch(song: Song) = StreamApi.needsSourceRematch(song)
     suspend fun platformOfPlugin(pluginId: String) = StreamApi.platformOfPlugin(pluginId)
     fun playingPlatformKey(song: Song) = StreamApi.playingPlatformKey(song)
     fun playingPlatformLabel(song: Song) = StreamApi.playingPlatformLabel(song)
     suspend fun playlistFirstCover(playlistId: String) = StreamApi.playlistFirstCover(playlistId)
     suspend fun playlistTracks(id: String) = StreamApi.playlistTracks(id)
     fun preferFirstAutoSource(songId: String, br: Int) = StreamApi.preferFirstAutoSource(songId, br)
+    fun preferEntrySources(songs: List<Song>) = StreamApi.preferEntrySources(songs)
     suspend fun rankingBoards() = StreamApi.rankingBoards()
     suspend fun refreshBoards() = StreamApi.refreshBoards()
-    suspend fun rematchSong(song: Song) = StreamApi.rematchSong(song)
     suspend fun searchAlbums(keyword: String, limit: Int = 20) = StreamApi.searchAlbums(keyword, limit)
     suspend fun searchArtistAlbums(
         pluginId: String,
@@ -113,6 +112,7 @@ interface PlaybackActions {
     val playBarLyricLine: StateFlow<BarLyricLine?> get() = PlaybackController.playBarLyricLine
     val playBarLyricTranslation: StateFlow<String> get() = PlaybackController.playBarLyricTranslation
     fun playNext(song: Song) = PlaybackController.playNext(song)
+    fun playRadioMatch(song: Song, startPositionMs: Long = 0L) = PlaybackController.playRadioMatch(song, startPositionMs)
     fun playSongs(songs: List<Song>, startIndex: Int = 0, startPositionMs: Long = 0L) = PlaybackController.playSongs(songs, startIndex, startPositionMs)
     fun previous() = PlaybackController.previous()
     fun refreshArtwork(song: Song) = PlaybackController.refreshArtwork(song)
@@ -163,8 +163,6 @@ interface LibraryActions {
     fun replaceFollowedArtists(list: List<FollowedArtist>) = MusicLibrary.replaceFollowedArtists(list)
     fun resetEqualizer() = MusicLibrary.resetEqualizer()
     fun selectEqualizerPreset(index: Int) = MusicLibrary.selectEqualizerPreset(index)
-    fun setAdvancedEffect(index: Int) = MusicLibrary.setAdvancedEffect(index)
-    fun setAdvancedEffectsEnabled(enabled: Boolean) = MusicLibrary.setAdvancedEffectsEnabled(enabled)
     fun setAdvancedMaterial(enabled: Boolean) = MusicLibrary.setAdvancedMaterial(enabled)
     fun setAllowPlayWithOthers(allowed: Boolean) = MusicLibrary.setAllowPlayWithOthers(allowed)
     fun setAudioFade(enabled: Boolean) = MusicLibrary.setAudioFade(enabled)
@@ -196,8 +194,6 @@ interface LibraryActions {
         descending: Boolean,
     ) = MusicLibrary.setLibrarySort(target, key, descending)
     fun setLiveLyric(enabled: Boolean) = MusicLibrary.setLiveLyric(enabled)
-    fun setLiveLyricNotification(enabled: Boolean) = MusicLibrary.setLiveLyricNotification(enabled)
-    fun setLiveLyricNotificationTranslation(enabled: Boolean) = MusicLibrary.setLiveLyricNotificationTranslation(enabled)
     fun setLyricCentered(centered: Boolean) = MusicLibrary.setLyricCentered(centered)
     fun setLyricFontSize(size: Float) = MusicLibrary.setLyricFontSize(size)
     fun setLyricFontWeight(weight: Int) = MusicLibrary.setLyricFontWeight(weight)
@@ -206,6 +202,7 @@ interface LibraryActions {
     fun setNativePreviousSwitch(enabled: Boolean) = MusicLibrary.setNativePreviousSwitch(enabled)
     fun setPlayBarLyrics(enabled: Boolean) = MusicLibrary.setPlayBarLyrics(enabled)
     fun setPlayBarLyricsTranslation(enabled: Boolean) = MusicLibrary.setPlayBarLyricsTranslation(enabled)
+    fun setPlayBarProgress(enabled: Boolean) = MusicLibrary.setPlayBarProgress(enabled)
     fun setPlaybackSpeed(speed: Float) = MusicLibrary.setPlaybackSpeed(speed)
     fun setPlayerBackground(mode: String) = MusicLibrary.setPlayerBackground(mode)
     fun setPlaylistCover(id: String, cover: String) = MusicLibrary.setPlaylistCover(id, cover)

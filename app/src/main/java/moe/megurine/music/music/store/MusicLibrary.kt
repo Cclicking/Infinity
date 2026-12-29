@@ -56,6 +56,7 @@ object MusicLibrary {
     private const val KEY_LYRIC_TRANSLATION = "lyric_translation"
     private const val KEY_PLAY_BAR_LYRICS = "play_bar_lyrics"
     private const val KEY_PLAY_BAR_LYRICS_TRANSLATION = "play_bar_lyrics_translation"
+    private const val KEY_PLAY_BAR_PROGRESS = "play_bar_progress"
     private const val KEY_ADVANCED_MATERIAL = "advanced_material"
     private const val KEY_DYNAMIC_COLOR = "dynamic_color"
     private const val KEY_DYNAMIC_COLOR_SOURCE = "dynamic_color_source"
@@ -72,14 +73,10 @@ object MusicLibrary {
     private const val KEY_EQUALIZER_PRESET = "equalizer_preset"
     private const val KEY_KARAOKE_ENABLED = "karaoke_enabled"
     private const val KEY_KARAOKE_STRENGTH = "karaoke_strength"
-    private const val KEY_ADVANCED_EFFECTS_ENABLED = "advanced_effects_enabled"
-    private const val KEY_ADVANCED_EFFECT = "advanced_effect"
     private const val KEY_AUDIO_FOCUS = "audio_focus"
     private const val KEY_ALLOW_PLAY_WITH_OTHERS = "allow_play_with_others"
     private const val KEY_HIGH_PRECISION_OUTPUT = "high_precision_output"
     private const val KEY_LIVE_LYRIC = "live_lyric"
-    private const val KEY_LIVE_LYRIC_NOTIFICATION = "live_lyric_notification"
-    private const val KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION = "live_lyric_notification_translation"
     private const val KEY_MODERN_STANDBY = "modern_standby"
     private const val KEY_XIAOMI_SUPER_ISLAND_ENABLED = "xiaomi_super_island_enabled"
     private const val KEY_XIAOMI_SUPER_ISLAND_MODE = "xiaomi_super_island_mode"
@@ -330,6 +327,7 @@ object MusicLibrary {
         showLyricsTranslation = prefs.getBoolean(KEY_LYRIC_TRANSLATION, true),
         playBarLyrics = prefs.getBoolean(KEY_PLAY_BAR_LYRICS, false),
         playBarLyricsTranslation = prefs.getBoolean(KEY_PLAY_BAR_LYRICS_TRANSLATION, false),
+        playBarProgress = prefs.getBoolean(KEY_PLAY_BAR_PROGRESS, false),
         advancedMaterial = readAdvancedMaterial(),
         dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, false),
         dynamicColorSource = prefs.getString(KEY_DYNAMIC_COLOR_SOURCE, null)
@@ -345,14 +343,9 @@ object MusicLibrary {
         karaokeEnabled = prefs.getBoolean(KEY_KARAOKE_ENABLED, false),
         karaokeStrength = prefs.getFloat(KEY_KARAOKE_STRENGTH, MusicSettings.KARAOKE_STRENGTH_DEFAULT)
             .coerceIn(0f, 1f),
-        advancedEffectsEnabled = prefs.getBoolean(KEY_ADVANCED_EFFECTS_ENABLED, false),
-        advancedEffect = prefs.getInt(KEY_ADVANCED_EFFECT, 0)
-            .coerceIn(0, MusicSettings.ADVANCED_EFFECT_TITLES.lastIndex),
         allowPlayWithOthers = readAllowPlayWithOthers(),
         highPrecisionOutput = prefs.getBoolean(KEY_HIGH_PRECISION_OUTPUT, false),
         liveLyric = prefs.getBoolean(KEY_LIVE_LYRIC, false),
-        liveLyricNotification = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION, false),
-        liveLyricNotificationTranslation = prefs.getBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, false),
         modernStandby = prefs.getBoolean(KEY_MODERN_STANDBY, false),
         xiaomiSuperIslandEnabled = prefs.getBoolean(KEY_XIAOMI_SUPER_ISLAND_ENABLED, false),
         xiaomiSuperIslandMode = prefs.getInt(KEY_XIAOMI_SUPER_ISLAND_MODE, 0).coerceIn(0, 2),
@@ -581,19 +574,6 @@ object MusicLibrary {
         prefs.edit().putFloat(KEY_KARAOKE_STRENGTH, value).apply()
     }
 
-    fun setAdvancedEffectsEnabled(enabled: Boolean) {
-        if (_settings.value.advancedEffectsEnabled == enabled) return
-        _settings.value = _settings.value.copy(advancedEffectsEnabled = enabled)
-        prefs.edit().putBoolean(KEY_ADVANCED_EFFECTS_ENABLED, enabled).apply()
-    }
-
-    fun setAdvancedEffect(index: Int) {
-        val value = index.coerceIn(0, MusicSettings.ADVANCED_EFFECT_TITLES.lastIndex)
-        if (_settings.value.advancedEffect == value) return
-        _settings.value = _settings.value.copy(advancedEffect = value)
-        prefs.edit().putInt(KEY_ADVANCED_EFFECT, value).apply()
-    }
-
     fun setHighPrecisionOutput(enabled: Boolean) {
         _settings.value = _settings.value.copy(highPrecisionOutput = enabled)
         prefs.edit().putBoolean(KEY_HIGH_PRECISION_OUTPUT, enabled).apply()
@@ -602,17 +582,6 @@ object MusicLibrary {
     fun setLiveLyric(enabled: Boolean) {
         _settings.value = _settings.value.copy(liveLyric = enabled)
         prefs.edit().putBoolean(KEY_LIVE_LYRIC, enabled).apply()
-    }
-
-    fun setLiveLyricNotification(enabled: Boolean) {
-        _settings.value = _settings.value.copy(liveLyricNotification = enabled)
-        prefs.edit().putBoolean(KEY_LIVE_LYRIC_NOTIFICATION, enabled).apply()
-        PlaybackController.refreshLiveLyric()
-    }
-
-    fun setLiveLyricNotificationTranslation(enabled: Boolean) {
-        _settings.value = _settings.value.copy(liveLyricNotificationTranslation = enabled)
-        prefs.edit().putBoolean(KEY_LIVE_LYRIC_NOTIFICATION_TRANSLATION, enabled).apply()
     }
 
     fun setModernStandby(enabled: Boolean) {
@@ -842,6 +811,11 @@ object MusicLibrary {
             ?: MusicSettings.DYNAMIC_COLOR_SOURCE_ARTWORK
         _settings.value = _settings.value.copy(dynamicColorSource = normalized)
         prefs.edit().putString(KEY_DYNAMIC_COLOR_SOURCE, normalized).apply()
+    }
+
+    fun setPlayBarProgress(enabled: Boolean) {
+        _settings.value = _settings.value.copy(playBarProgress = enabled)
+        prefs.edit().putBoolean(KEY_PLAY_BAR_PROGRESS, enabled).apply()
     }
 
     fun setPredictiveBack(enabled: Boolean) {
@@ -1084,9 +1058,6 @@ object MusicLibrary {
     }
 
     fun isFavorite(songId: String): Boolean = _favorites.value.any { it.id == songId }
-
-    fun isFollowedArtist(name: String, pluginId: String): Boolean =
-        _followedArtists.value.any { it.name == name && it.pluginId == pluginId }
 
     fun toggleFollowedArtist(artist: FollowedArtist): Boolean {
         val current = _followedArtists.value

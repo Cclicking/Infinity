@@ -237,10 +237,9 @@ object StreamApi {
         br: Int,
         title: String,
         artist: String,
-        album: String,
         force: Boolean = false,
         limit: Int = Int.MAX_VALUE,
-    ): String? = StreamResolver.resolveAutoStreamUrl(id, br, title, artist, album, force, limit)
+    ): String? = StreamResolver.resolveAutoStreamUrl(id, br, title, artist, force, limit)
 
     suspend fun resolveStreamUrl(
         id: String,
@@ -250,14 +249,15 @@ object StreamApi {
         title: String = "",
         artist: String = "",
         preferredPlugin: String = "",
-    ): String? = StreamResolver.resolveStreamUrl(id, br, source, force, title, artist, preferredPlugin)
+        durationMs: Long = 0L,
+    ): String? = StreamResolver.resolveStreamUrl(id, br, source, force, title, artist, preferredPlugin, durationMs)
 
     suspend fun resolveStream(song: Song, br: Int, force: Boolean = false): StreamInfo? =
         StreamResolver.resolveStream(song, br, force)
 
     suspend fun prefetch(song: Song?, br: Int) = StreamResolver.prefetch(song, br)
 
-    suspend fun rematchSong(song: Song): Song? = SongMatcher.rematchSong(song)
+    suspend fun rematchSong(song: Song): Song? = StreamResolver.rematchSong(song)
 
     suspend fun fallbackPlaybackSource(song: Song, br: Int): Song? =
         StreamResolver.fallbackPlaybackSource(song, br)
@@ -269,9 +269,8 @@ object StreamApi {
     suspend fun matchInEnabledSources(
         title: String,
         artist: String,
-        album: String = "",
         durationMs: Long = 0L,
-    ): Song? = SongMatcher.matchInEnabledSources(title, artist, album, durationMs)
+    ): Song? = SongMatcher.matchInEnabledSources(title, artist, durationMs)
 
     fun setPreferredSource(song: Song, pluginId: String, matched: Song? = null) =
         StreamResolver.setPreferredSource(song, pluginId, matched)
@@ -279,6 +278,7 @@ object StreamApi {
     fun adoptSourceMetadata(song: Song, matched: Song): Song = SongMatcher.adoptSourceMetadata(song, matched)
 
     fun preferFirstAutoSource(songId: String, br: Int) = StreamResolver.preferFirstAutoSource(songId, br)
+    fun preferEntrySources(songs: List<Song>) = StreamResolver.preferEntrySources(songs)
 
     fun streamEndpoint(
         id: String,
@@ -286,9 +286,9 @@ object StreamApi {
         source: String = NETEASE,
         title: String = "",
         artist: String = "",
-        album: String = "",
         preferredPlugin: String = "",
-    ): String = StreamResolver.streamEndpoint(id, br, source, title, artist, album, preferredPlugin)
+        durationMs: Long = 0L,
+    ): String = StreamResolver.streamEndpoint(id, br, source, title, artist, preferredPlugin, durationMs)
 
     fun cachedStreamUrl(id: String, br: Int, source: String): String? =
         StreamResolver.cachedStreamUrl(id, br, source)

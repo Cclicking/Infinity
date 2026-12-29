@@ -1,24 +1,14 @@
 package moe.megurine.music.ui.activities
-import moe.megurine.music.ui.actions.AppActions
 import moe.megurine.music.ui.actions.LocalAppActions
-import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.Color as AndroidColor
 import android.net.Uri
-import android.os.Bundle
-import android.provider.MediaStore
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -40,15 +30,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -77,12 +66,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -102,13 +91,11 @@ import androidx.media3.session.SessionToken
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
-import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -118,17 +105,12 @@ import moe.megurine.music.music.api.Downloader
 import moe.megurine.music.music.api.ListenMoeController
 import moe.megurine.music.music.api.PlaylistImporter
 import moe.megurine.music.music.api.WebDavApi
-import moe.megurine.music.music.playback.MediaCache
-import moe.megurine.music.music.playback.MiPlayAudioManager
-import moe.megurine.music.music.playback.PlayMode
 import moe.megurine.music.music.playback.PlaybackService
-import moe.megurine.music.music.store.CoverLoader
 import moe.megurine.music.music.store.HiddenLibrary
 import moe.megurine.music.music.store.LocalFixedWallpaperBackdrop
 import moe.megurine.music.music.store.LocalIsWideScreen
 import moe.megurine.music.music.store.LocalRailContentInset
 import moe.megurine.music.music.store.LocalRailObstructionStart
-import moe.megurine.music.music.store.LocalSongs
 import moe.megurine.music.music.store.PlaylistCoverStore
 import moe.megurine.music.music.store.WallpaperBackground
 import moe.megurine.music.music.store.WallpaperManager
@@ -149,9 +131,7 @@ import moe.megurine.music.ui.components.PlaylistJsonImportDialog
 import moe.megurine.music.ui.components.PlaylistLinkImportDialog
 import moe.megurine.music.ui.components.PlaylistPickerSheet
 import moe.megurine.music.ui.components.ProfileLayoutSheet
-import moe.megurine.music.ui.components.SelectionActionBar
 import moe.megurine.music.ui.components.SelectionBarState
-import moe.megurine.music.ui.components.rememberActionBarMotion
 import moe.megurine.music.ui.components.rememberDockPresence
 import moe.megurine.music.ui.components.SleepTimerSheet
 import moe.megurine.music.ui.components.SourceSwitchSheet
@@ -173,6 +153,7 @@ import moe.megurine.music.ui.player.MiniPlayer
 import moe.megurine.music.ui.player.ModernStandbyEffect
 import moe.megurine.music.ui.player.MiniPlayerHeight
 import moe.megurine.music.ui.player.MiniPlayerToNavBarSpacing
+import moe.megurine.music.ui.player.MiniPlayerLandscapeWidthFraction
 import moe.megurine.music.ui.player.MiniPlayerWidthFraction
 import moe.megurine.music.ui.player.PlayerLayer
 import moe.megurine.music.ui.player.bottomBarAreaHeight
@@ -212,26 +193,28 @@ import moe.megurine.music.ui.search.GlassSearchOverlay
 import moe.megurine.music.ui.search.PlaylistSearchScreen
 import moe.megurine.music.ui.search.glassSearchBarTransition
 import moe.megurine.music.ui.search.rememberGlassSearchProgress
-import moe.megurine.music.ui.theme.MegurineTheme
 import moe.megurine.music.ui.utils.AnimationBooster
 import moe.megurine.music.ui.utils.BottomFloatingHeight
+import moe.megurine.music.ui.utils.BottomFloatingPadding
 import moe.megurine.music.ui.utils.BottomFloatingWidthFraction
 import moe.megurine.music.ui.utils.LibrarySortKey
 import moe.megurine.music.ui.utils.LibrarySortTarget
-import moe.megurine.music.ui.utils.WindowFocusState
 import moe.megurine.music.ui.utils.applyThemeAwareSystemBars
 import moe.megurine.music.ui.utils.globalTabRowWidth
 import moe.megurine.music.ui.utils.isAppDarkTheme
 import moe.megurine.music.ui.utils.isLargeScreen
 import moe.megurine.music.ui.utils.isTabRowWidthLimited
+import moe.megurine.music.ui.utils.rememberBottomDockInset
 import moe.megurine.music.ui.utils.rememberWindowSizeDp
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassActionBar
 import top.yukonga.miuix.kmp.glass.GlassMotion
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRowDefaults
@@ -252,7 +235,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
-import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -261,7 +243,6 @@ import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
 import moe.megurine.music.ui.utils.displayCutoutPadding
 import moe.megurine.music.ui.theme.AppColors
-
 
 @Composable
 fun MegurineApp() {
@@ -277,28 +258,6 @@ fun MegurineApp() {
     }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val libraryPermissionKey = "library_audio_permission_requested"
-    val libraryPermissionPrefs = remember(context) {
-        context.applicationContext.getSharedPreferences("library_permission", Context.MODE_PRIVATE)
-    }
-    val libraryPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            scope.launch {
-                val settings = appActions.library.settings.value
-                val customFolders = (settings.scanFolders + settings.downloadTreeUri)
-                    .filter { it.isNotBlank() }
-                    .distinct()
-                appActions.local.scan(
-                    context = context,
-                    skipShortAudio = settings.skipShortAudio,
-                    customFolders = customFolders,
-                    shortAudioMinSeconds = settings.shortAudioMinSeconds,
-                )
-            }
-        }
-    }
     val selectedTab = remember { mutableIntStateOf(appActions.library.defaultHomeTab.value.coerceIn(0, 3)) }
 
     val windowSize = rememberWindowSizeDp()
@@ -349,16 +308,6 @@ fun MegurineApp() {
     val isNavigating = remember { mutableStateOf(false) }
 
     val selectTab: (Int) -> Unit = { index ->
-        if (index == 2 && !libraryPermissionPrefs.getBoolean(libraryPermissionKey, false)) {
-            libraryPermissionPrefs.edit().putBoolean(libraryPermissionKey, true).apply()
-            if (ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.READ_MEDIA_AUDIO,
-                ) != PackageManager.PERMISSION_GRANTED
-            ) {
-                libraryPermissionLauncher.launch(Manifest.permission.READ_MEDIA_AUDIO)
-            }
-        }
         if (index != selectedTab.intValue) {
             AnimationBooster.standard()
             navJob.value?.cancel()
@@ -417,9 +366,11 @@ fun MegurineApp() {
     var homeDockCollapsed by remember { mutableStateOf(false) }
 
     val miniPlayerShift by animateDpAsState(
-        targetValue = if (wideScreen || homeDockCollapsed) {
+        targetValue = if (wideScreen || homeDockCollapsed || route == null) {
             0.dp
-        } else if (route == null && !searchExpanded) 0.dp else MiniPlayerHeight + MiniPlayerToNavBarSpacing,
+        } else {
+            MiniPlayerHeight + MiniPlayerToNavBarSpacing
+        },
         animationSpec = tween(durationMillis = 380),
         label = "miniPlayerShift",
     )
@@ -443,11 +394,12 @@ fun MegurineApp() {
     var showProfileLayoutSheet by remember { mutableStateOf(false) }
     var selectionBar by remember { mutableStateOf<SelectionBarState?>(null) }
     val selectionActive = selectionBar != null
-    val selectionDock = rememberDockPresence(!selectionActive)
-    val dockFullyShown by remember(selectionDock) { derivedStateOf { selectionDock.value >= 0.999f } }
+    val dockHidden = selectionActive || searchExpanded
+    val dockPresenceState = rememberDockPresence(!dockHidden)
+    val dockFullyShown by remember(dockPresenceState) { derivedStateOf { dockPresenceState.value >= 0.999f } }
 
-    val dockBarVisible = route == null && !searchExpanded && !wideScreen
-    val homeDockActive = dockBarVisible && !selectionActive
+    val dockBarVisible = route == null && !wideScreen
+    val homeDockActive = dockBarVisible && !dockHidden
     val dockTracking = homeDockActive && !playerState.isExpanded
 
     val dockScrollThreshold = with(LocalDensity.current) { 28.dp.toPx() }
@@ -572,7 +524,6 @@ fun MegurineApp() {
         showCreateDialog || renameTarget != null ||
         showQueueSheet || showSleepTimer || showProfileLayoutSheet || confirmDeletePlaylists.isNotEmpty() ||
         appState.downloadDeleteConfirm != null ||
-        appState.rematchRequest != null ||
         showLinkImport || showJsonImport || addMenuExpanded
 
     TabSwitchEffects(
@@ -758,14 +709,12 @@ fun MegurineApp() {
         index: Int,
         hapticFeedback: Boolean = true,
         preferFirstSource: Boolean = false,
-        onUnavailableSource: ((Song) -> Unit)? = null,
-    ) = appState.playList(songs, index, hapticFeedback, preferFirstSource, onUnavailableSource)
+    ) = appState.playList(songs, index, hapticFeedback, preferFirstSource)
 
     fun shuffleList(
         songs: List<Song>,
         preferFirstSource: Boolean = false,
-        onUnavailableSource: ((Song) -> Unit)? = null,
-    ) = appState.shuffleList(songs, preferFirstSource, onUnavailableSource)
+    ) = appState.shuffleList(songs, preferFirstSource)
 
     val openUris by MainActivity.pendingOpenUris.collectAsStateWithLifecycle()
     LaunchedEffect(openUris) {
@@ -1491,10 +1440,6 @@ fun MegurineApp() {
                             onCloud = { id, name, cover -> pushRoute(MusicRoute.OnlinePlaylist(id, name, cover)) },
                             modifier = Modifier.fillMaxSize(),
                             onOpen = { playlist -> pushRoute(MusicRoute.PlaylistDetail(playlistId = playlist.id)) },
-                            onCreate = {
-                                createForSongs = emptyList()
-                                showCreateDialog = true
-                            },
                             topInset = topInset,
                             scrollBehavior = playlistScrollBehavior,
                             onRename = { playlist -> renameTarget = playlist },
@@ -1594,23 +1539,8 @@ fun MegurineApp() {
                             searchExpanded = true
                         },
                         backdrop = pageBackdrop,
-                        onPlay = { list, index ->
-                            playList(
-                                list,
-                                index,
-                                onUnavailableSource = { song ->
-                                    appActions.library.removeSongFromPlaylist(current.playlistId, song.id)
-                                },
-                            )
-                        },
-                        onShuffle = { list ->
-                            shuffleList(
-                                list,
-                                onUnavailableSource = { song ->
-                                    appActions.library.removeSongFromPlaylist(current.playlistId, song.id)
-                                },
-                            )
-                        },
+                        onPlay = { list, index -> playList(list, index) },
+                        onShuffle = { list -> shuffleList(list) },
                         onMore = { song, removable ->
                             openMore(
                                 song,
@@ -1828,19 +1758,8 @@ fun MegurineApp() {
                             searchExpanded = true
                         },
                         backdrop = pageBackdrop,
-                        onPlay = { list, index ->
-                            playList(
-                                list,
-                                index,
-                                onUnavailableSource = { song -> appActions.library.removeFavorite(song.id) },
-                            )
-                        },
-                        onShuffle = { list ->
-                            shuffleList(
-                                list,
-                                onUnavailableSource = { song -> appActions.library.removeFavorite(song.id) },
-                            )
-                        },
+                        onPlay = { list, index -> playList(list, index) },
+                        onShuffle = { list -> shuffleList(list) },
                         onMore = { song ->
                             openMore(
                                 song,
@@ -1946,7 +1865,6 @@ fun MegurineApp() {
                 LibrarySearchScreen(
                     query = q,
                     active = searchExpanded,
-                    onQueryText = { searchQuery = it },
                     onPlaySongs = { list, index ->
                         playList(list, index)
                         searchExpanded = false
@@ -1961,15 +1879,7 @@ fun MegurineApp() {
                     query = q,
                     active = searchExpanded,
                     onPlaySongs = { list, index ->
-                        playList(
-                            list,
-                            index,
-                            onUnavailableSource = if (fromFavorites) {
-                                { song -> appActions.library.removeFavorite(song.id) }
-                            } else {
-                                null
-                            },
-                        )
+                        playList(list, index)
                         searchExpanded = false
                     },
                     onMore = { song ->
@@ -2082,6 +1992,11 @@ fun MegurineApp() {
             val dockInset = (maxWidth - dockWidth) / 2
             val dockMiniOffsetX =
                 (dockNavCollapsedWidth + dockGap - dockSearchSlot) / 2 * dockBarShrink
+            val landscapeDock = maxWidth > maxHeight
+            val dockSafeWidth = (
+                maxWidth - cutoutStart - cutoutEnd - railInset()
+                ).coerceAtLeast(0.dp)
+            val landscapeMiniWidth = dockSafeWidth * MiniPlayerLandscapeWidthFraction
 
             AnimatedVisibility(
                 visible = route !is MusicRoute.Wallpaper && route !is MusicRoute.CheckUpdate && route !is MusicRoute.AboutApp,
@@ -2089,7 +2004,7 @@ fun MegurineApp() {
                 enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(220)),
                 exit = slideOutVertically(tween(240)) { it / 2 } + fadeOut(tween(160)),
             ) {
-                if (selectionDock.visible) {
+                if (dockPresenceState.visible) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2102,17 +2017,25 @@ fun MegurineApp() {
                         MiniPlayer(
                             state = playerState,
                             backdrop = activeBackdrop,
-                            touchEnabled = !dockTransitioning && !selectionActive && dockFullyShown,
+                            touchEnabled = !dockTransitioning && !dockHidden && dockFullyShown,
                             onExpand = {
                                 if (playerState.track.hasSong) playerState.expand()
                             },
                             onOpenQueue = { showQueueSheet = true },
-                            widthFraction = MiniPlayerWidthFraction,
-                            width = if (!wideScreen) dockMiniWidth else null,
+                            widthFraction = if (landscapeDock) {
+                                MiniPlayerLandscapeWidthFraction
+                            } else {
+                                MiniPlayerWidthFraction
+                            },
+                            width = when {
+                                landscapeDock -> landscapeMiniWidth
+                                !wideScreen -> dockMiniWidth
+                                else -> null
+                            },
                             queueExpand = { 1f - dockBarShrink },
                             modifier = Modifier
                                 .offset(
-                                    x = if (!wideScreen) dockMiniOffsetX else 0.dp,
+                                    x = if (!wideScreen && !landscapeDock) dockMiniOffsetX else 0.dp,
                                     y = miniPlayerShift,
                                 )
                                 .padding(
@@ -2123,7 +2046,7 @@ fun MegurineApp() {
                                             (BottomFloatingHeight + MiniPlayerToNavBarSpacing) * dockDrop
                                     },
                                 )
-                                .dockPresenceLayer { selectionDock.value },
+                                .dockPresenceLayer { dockPresenceState.value },
                         )
                     }
                 }
@@ -2141,7 +2064,7 @@ fun MegurineApp() {
                     exit = slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 2 } +
                         fadeOut(tween(160)),
                 ) {
-                    if (selectionDock.visible) {
+                    if (dockPresenceState.visible) {
                         DockSlot(
                             selectedTab = selectedTab,
                             onTabSelected = selectTab,
@@ -2155,7 +2078,7 @@ fun MegurineApp() {
                             searchSize = dockSearchSize,
                             gap = dockGap,
                             navCollapsedWidth = dockNavCollapsedWidth,
-                            presence = { selectionDock.value },
+                            presence = { dockPresenceState.value },
                             offsetY = {
                                 val sheet = playerState.sheet
                                 val bounds = sheet.barBounds
@@ -2180,35 +2103,48 @@ fun MegurineApp() {
                 }
                 val barSnapshot = selectionBar ?: barCache
                 val barVisible = selectionActive && barSnapshot != null
-                val barMotion = rememberActionBarMotion(barVisible)
-                val sinkPx = with(LocalDensity.current) { DockMotion.ActionSinkDp.dp.toPx() }
-                if (barMotion.rendered && barSnapshot != null) {
-                    SelectionActionBar(
-                        state = barSnapshot,
-                        backdrop = activeBackdrop,
-
+                if (barSnapshot != null) {
+                    BoxWithConstraints(
                         modifier = Modifier
+                            .fillMaxWidth()
                             .padding(
                                 start = if (wideScreen) {
                                     railInset() + 30.dp * railState.progress
                                 } else {
                                     0.dp
                                 },
-                            )
-                            .graphicsLayer {
-                                val o = barMotion.offset
-                                val f = barMotion.fade.coerceIn(0f, 1f)
-                                translationY = (1f - o) * sinkPx
-                                alpha = f
-                                val blur = (1f - f) * DockMotion.MaxBlurPx
-                                renderEffect = if (blur > 0.5f) {
-                                    BlurEffect(blur, blur, TileMode.Decal)
-                                } else {
-                                    null
-                                }
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val portraitWidth = LocalConfiguration.current.smallestScreenWidthDp.dp
+                        val maxBarWidth = (portraitWidth * BottomFloatingWidthFraction)
+                            .coerceAtMost(maxWidth)
+                        val pitch = (maxBarWidth - BottomFloatingPadding * 2) / 4
+                        val actionBarWidth = (
+                            pitch * barSnapshot.actions.size +
+                                GlassNavigationBarDefaults.ContentPaddingHorizontal * 2
+                            ).coerceIn(BottomFloatingHeight, maxBarWidth)
+                        GlassActionBar(
+                            items = barSnapshot.actions.map { action ->
+                                GlassNavigationItem(
+                                    icon = action.icon,
+                                    label = action.label,
+                                    contentDescription = action.label,
+                                )
                             },
-                        widthFraction = BottomFloatingWidthFraction,
-                    )
+                            onAction = { index -> barSnapshot.actions.getOrNull(index)?.onClick?.invoke() },
+                            backdrop = activeBackdrop,
+                            visible = barVisible,
+                            defaultWindowInsetsPadding = false,
+                            enterDelayMillis = DockMotion.ShowDelayMs,
+                            contentColor = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .padding(
+                                    bottom = (rememberBottomDockInset() - 0.5.dp).coerceAtLeast(0.dp),
+                                )
+                                .requiredWidth(actionBarWidth),
+                        )
+                    }
                 }
             }
         }
@@ -2672,38 +2608,6 @@ fun MegurineApp() {
                     HiddenLibrary.hideSongs(targets)
                 },
                 onDismiss = { hideSongsConfirm = emptyList() },
-                backdrop = activeBackdrop,
-            )
-
-            ConfirmDialog(
-                show = appState.rematchRequest != null,
-                title = "重新匹配",
-                summary = "当前歌曲对应音源可能已经被移除，是否为该歌曲重新匹配音源？",
-                confirmText = "重新匹配",
-                cancelText = "取消并移除",
-                cancelDestructive = true,
-                onConfirm = {
-                    val request = appState.rematchRequest ?: return@ConfirmDialog
-                    appState.rematchRequest = null
-                    scope.launch {
-                        val matched = withContext(Dispatchers.IO) {
-                            runCatching { appActions.stream.rematchSong(request.song) }.getOrNull()
-                        }
-                        if (matched == null) {
-                            Toast.makeText(context, "未找到可用的音源", Toast.LENGTH_SHORT).show()
-                        } else {
-                            val replaced = request.songs.toMutableList()
-                                .also { it[request.index] = matched }
-                            playList(replaced, request.index)
-                        }
-                    }
-                },
-                onCancel = {
-                    val request = appState.rematchRequest ?: return@ConfirmDialog
-                    appState.rematchRequest = null
-                    request.onUnavailableSource(request.song)
-                },
-                onDismiss = { appState.rematchRequest = null },
                 backdrop = activeBackdrop,
             )
 

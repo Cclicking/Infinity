@@ -16,7 +16,6 @@ object FairMemoryGuard {
     private const val ACTION_TRIM = "itgsa.intent.action.TRIM"
     private const val ACTION_KILL = "itgsa.intent.action.KILL"
 
-    private const val NOTIFY_PHYSICAL_MEMORY = 1000
     private const val RESULT_OK = 0
 
     @Volatile
@@ -47,10 +46,10 @@ object FairMemoryGuard {
             val callback = common.getBinder("callback")
 
             when (action) {
-                ACTION_TRIM -> releaseMemory(notifyType)
+                ACTION_TRIM -> releaseMemory()
                 ACTION_KILL -> {
                     saveSession()
-                    releaseMemory(notifyType)
+                    releaseMemory()
                 }
             }
 
@@ -60,7 +59,7 @@ object FairMemoryGuard {
         }
     }
 
-    private fun releaseMemory(notifyType: Int) {
+    private fun releaseMemory() {
         CoverLoader.trimMemory()
     }
 

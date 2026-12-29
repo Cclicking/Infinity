@@ -28,10 +28,11 @@ internal data class PlayerScreenMode(
     val compact: Boolean,
 ) {
     val immersive: Boolean get() = coverMode == PlayerCoverMode.Immersive
-    val isWindow: Boolean get() = kind == PlayerScreenKind.Window
     val landscape: Boolean get() = kind == PlayerScreenKind.Landscape
-    val tablet: Boolean get() = kind == PlayerScreenKind.Tablet
-    val immersiveModeAllowed: Boolean get() = kind == PlayerScreenKind.Normal || kind == PlayerScreenKind.Window
+    val immersiveModeAllowed: Boolean
+        get() = kind == PlayerScreenKind.Normal ||
+            kind == PlayerScreenKind.Window ||
+            kind == PlayerScreenKind.Tablet
 }
 
 @Composable
@@ -40,7 +41,6 @@ internal fun rememberPlayerScreenMode(
     isLandscape: Boolean,
     isTablet: Boolean,
     compact: Boolean,
-    immersiveCoverAllowed: Boolean,
 ): PlayerScreenMode {
     val kind = when {
         isTablet -> PlayerScreenKind.Tablet
@@ -48,11 +48,9 @@ internal fun rememberPlayerScreenMode(
         compact -> PlayerScreenKind.Window
         else -> PlayerScreenKind.Normal
     }
-    val immersiveModeAllowed = !isLandscape && !isTablet
-    val immersiveEnabled = immersiveCoverAllowed && settings.immersiveCover
     val circular = settings.coverCircular && !settings.immersiveCover
     val coverMode = when {
-        immersiveEnabled && immersiveModeAllowed -> PlayerCoverMode.Immersive
+        settings.immersiveCover -> PlayerCoverMode.Immersive
         circular -> PlayerCoverMode.Circular
         else -> PlayerCoverMode.Rounded
     }
@@ -61,7 +59,7 @@ internal fun rememberPlayerScreenMode(
         coverMode = coverMode,
         circular = circular,
         pageCorner = if (circular) CoverCircleCorner else PlayPageCoverCorner,
-        coverFlipEnabled = !immersiveEnabled,
+        coverFlipEnabled = !settings.immersiveCover,
         compact = compact,
     )
 }

@@ -2,6 +2,7 @@ package moe.megurine.music.music.api
 
 import kotlin.math.abs
 import moe.megurine.music.music.Song
+import moe.megurine.music.music.plugin.MusicFreePlatforms
 import moe.megurine.music.music.plugin.MusicFreePlugin
 import moe.megurine.music.music.plugin.MusicFreePluginStore
 import moe.megurine.music.music.plugin.MusicFreeRuntime
@@ -10,8 +11,6 @@ internal object SongMatcher {
     private const val MATCH_DURATION_TOLERANCE_MS = 3000L
 
     fun switchTitle(song: Song): String = SongText.stripTrailingChineseBrackets(song.name)
-
-    fun matchedName(song: Song): String = SongText.stripTrailingChineseBrackets(song.name)
 
     fun durationClose(left: Long, right: Long): Boolean =
         left <= 0L || right <= 0L || abs(left - right) <= MATCH_DURATION_TOLERANCE_MS
@@ -23,7 +22,7 @@ internal object SongMatcher {
         durationMs: Long,
     ): Song? {
         val normTitle = SongText.stripTrailingChineseBrackets(title)
-        val named = candidates.filter { SongText.sameTitle(matchedName(it), normTitle) }
+        val named = candidates.filter { SongText.sameTitle(switchTitle(it), normTitle) }
         if (named.isEmpty()) return null
         val artistHit = named.filter { SongText.shareArtist(it.artists, artists) }
         if (artistHit.isNotEmpty()) {
@@ -77,18 +76,38 @@ internal object SongMatcher {
         return merged.values.toList()
     }
 
+    suspend fun matchIn(
+        plugin: MusicFreePlugin,
+        title: String,
+        artist: String,
+        artists: List<String> = SongText.splitArtists(artist),
+        durationMs: Long = 0L,
+    ): Song? = pickMatched(matchCandidates(plugin, title, artist), title, artists, durationMs)
+
+    fun handshakePlugins(platformKey: String): List<MusicFreePlugin> {
+        MusicFreePluginStore.load()
+        val enabled = MusicFreePluginStore.enabledPlugins()
+        if (enabled.isEmpty()) return emptyList()
+        val key = MusicFreePlatforms.normalize(platformKey)
+        if (key == MusicFreePlatforms.OTHER) return enabled
+        val samePlatform = enabled.filter { MusicFreePlatforms.normalize(it.name) == key }
+        if (samePlatform.isEmpty()) return enabled
+        return samePlatform + enabled.filterNot { it in samePlatform }
+    }
+
+    private fun splitArtists(song: Song): List<String> =
+        song.artists.flatMap { SongText.splitArtists(it) }
+            .ifEmpty { SongText.splitArtists(song.artistText) }
+
     suspend fun rematchSong(song: Song): Song? {
-        if (!song.isOnline) return null
+        if (!song.isMusicFree) return null
+        val title = switchTitle(song)
+        if (title.isBlank()) return null
         MusicFreePluginStore.load()
         MusicFreeRuntime.prepare()
-        val title = switchTitle(song)
-        for (plugin in MusicFreePluginStore.enabledPlugins()) {
-            val hit = pickMatched(
-                candidates = matchCandidates(plugin, title, song.artistText),
-                title = title,
-                artists = song.artists,
-                durationMs = song.durationMs,
-            ) ?: continue
+        val artists = splitArtists(song)
+        for (plugin in handshakePlugins(song.platformKey)) {
+            val hit = matchIn(plugin, title, song.artistText, artists, song.durationMs) ?: continue
             StreamPlugins.setActivePlugin(plugin.id)
             return hit
         }
@@ -107,21 +126,11 @@ internal object SongMatcher {
         MusicFreePluginStore.load()
         MusicFreeRuntime.prepare()
         val target = SourceApi.enabled(pluginId) ?: return null
-        val title = switchTitle(song)
-        return pickMatched(
-            candidates = matchCandidates(target, title, song.artistText),
-            title = title,
-            artists = song.artists,
-            durationMs = song.durationMs,
-        )
+        return matchIn(target, switchTitle(song), song.artistText, splitArtists(song), song.durationMs)
     }
 
     suspend fun findCoverCandidates(song: Song): List<StreamApi.CoverCandidate> {
-        val baseName = song.name
-            .replace(Regex("""[（(【\[].*?[）)】\]]"""), " ")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
-            .ifBlank { song.name.trim() }
+        val baseName = SongText.stripBrackets(song.name)
         if (baseName.isBlank()) return emptyList()
         MusicFreePluginStore.load()
         MusicFreeRuntime.prepare()
@@ -130,16 +139,12 @@ internal object SongMatcher {
         for (plugin in MusicFreePluginStore.enabledPlugins()) {
             val hits = SourceApi.songs(plugin, baseName, 1)
             val titled = hits.filter { hit ->
-                SongText.sameTitle(
-                    hit.name.replace(Regex("""[（(【\[].*?[）)】\]]"""), " ").trim(),
-                    baseName,
-                ) && hit.cover.isNotBlank()
+                SongText.sameTitle(SongText.stripBrackets(hit.name), baseName) && hit.cover.isNotBlank()
             }
-            val matched = titled.firstOrNull { SongText.shareArtist(it.artists, song.artists) }
-                ?: titled.firstOrNull()
-                ?: continue
+            val artistMatched = titled.firstOrNull { SongText.shareArtist(it.artists, song.artists) }
+            val matched = artistMatched ?: titled.firstOrNull() ?: continue
             val candidate = StreamApi.CoverCandidate(matched, plugin)
-            if (SongText.shareArtist(matched.artists, song.artists)) {
+            if (artistMatched != null) {
                 preferred += candidate
             } else {
                 fallback += candidate
@@ -151,19 +156,13 @@ internal object SongMatcher {
     suspend fun matchInEnabledSources(
         title: String,
         artist: String,
-        album: String = "",
         durationMs: Long = 0L,
+        artists: List<String> = SongText.splitArtists(artist),
     ): Song? {
         MusicFreePluginStore.load()
         MusicFreeRuntime.prepare()
-        val artists = SongText.splitArtists(artist)
         for (plugin in MusicFreePluginStore.enabledPlugins()) {
-            val hit = pickMatched(
-                candidates = matchCandidates(plugin, title, artist),
-                title = title,
-                artists = artists,
-                durationMs = durationMs,
-            ) ?: continue
+            val hit = matchIn(plugin, title, artist, artists, durationMs) ?: continue
             StreamPlugins.setActivePlugin(plugin.id)
             return hit
         }
